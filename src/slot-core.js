@@ -5,7 +5,7 @@
 // · 2차: 행운(비싼 그림 확률↑) · 해골 저주(화면에 3개 이상이면 그 스핀 0 + 코인 10%) · 방송 거래 · 금고 · 소모품 · 증강 2단계 · 시너지 10 · 그림 강화 · 기여(효자 증강) 기록
 // =========================
 import { ROWS, COLS, SPINS, START_COINS, MAX_AUGS, FUSE_MAX, BOOM_LOSS, MULT, tollOf, INTEREST, SYMS, SYM_IDS, LINES, EXTRA_LINES, AUGS, AUG, RARITY_PRICE, RARITY_W, FLOOR_EVENT_IDS,
-  NO_LEVEL, MAX_LV, skullW, CURSE_LOSS, LUCK_SYMS, VAULT_RATE, MAX_ITEMS, ITEMS, ITEM_IDS, DEALS, DEAL_IDS, SYNERGIES, SYM_UP_MAX, WIN_TIERS } from "./slot-data.js";
+  NO_LEVEL, MAX_LV, skullW, CURSE_LOSS, LUCK_SYMS, VAULT_RATE, MAX_ITEMS, ITEMS, ITEM_IDS, DEALS, DEAL_IDS, SYNERGIES, SYM_UP_MAX, WIN_TIERS, bossOf, PAY_UP, cleanPerks } from "./slot-data.js";
 
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const FRUIT = new Set(["cherry", "lemon", "melon"]);
@@ -16,13 +16,18 @@ const VAL_AUG = { cherry: "a01", lemon: "a02", bell: "a03", melon: "a04", star: 
 export class SlotGame {
   constructor(seed, o = {}) {
     this.rng = mulberry((seed ^ 0x51a7) >>> 0); this.seed = seed; this.daily = !!o.daily;
-    this.floor = 1; this.coins = START_COINS; this.augs = []; this.lv = {}; this.fuse = 0; this.phase = "spin"; this.chain = 0;
+    // 3차: 영구 강화(혼자 하기만)·등반 단계
+    this.perks = cleanPerks(o.perks); this.asc = Math.max(0, Math.min(10, Math.floor(Number(o.asc) || 0))); this.miss = 0; this.afterBoom = false;
+    this.floor = 1; this.coins = START_COINS + 3 * this.P("p1") - (this.A(3) ? 5 : 0); this.augs = []; this.lv = {}; this.fuse = 0; this.phase = "spin"; this.chain = 0;
     this.shop = null; this.free = null; this.grid = null; this.last = null; this.deals = null; this.dealDone = false;
     this.vault = 0; this.items = []; this.symUp = {}; this.luckPerm = 0; this.mods = {}; this.nextMods = {};
     this.contrib = {}; this.hist = []; this.bestSpin = null;
     this.st = { won: 0, spins: 0, best: 0, jackpots: 0, booms: 0, bought: 0, lines: 0, five: 0, curses: 0, deals: 0, items: 0, allin: 0, vaultMax: 0, luckMax: 0, lv2: 0 };
+    if (this.P("p3")) { const r = this.P("p3") >= 2 ? "rare" : "common", pool = AUGS.filter(a => a.r === r); this.addAug(pool[Math.floor(this.rng() * pool.length)].id); }
     this.startFloor();
   }
+  P(id) { return this.perks[id] || 0; }
+  A(n) { return this.asc >= n; }
   has(id) { return this.augs.includes(id); }
   L(id) { return this.has(id) ? this.lv[id] || 1 : 0; }
   syns() { return SYNERGIES.filter(s => s.req.every(r => this.has(r))).map(s => s.id); }
@@ -31,18 +36,22 @@ export class SlotGame {
   // ---------- 층 ----------
   startFloor() {
     const f = this.floor;
-    this.boss = f % 5 === 0;
+    this.boss = f % 5 === 0; this.bossId = this.boss ? bossOf(f) : null;
     this.event = this.boss ? "boss" : f === 1 ? "calm" : FLOOR_EVENT_IDS[Math.floor(this.rng() * FLOOR_EVENT_IDS.length)];
-    this.mods = this.nextMods || {}; this.nextMods = {};
-    this.spinsMax = Math.max(1, SPINS + this.L("a35") + (this.event === "bonus" ? 2 : 0) + (this.mods.spin || 0));
-    this.spinsLeft = this.spinsMax; this.respinUsed = false; this.wardUsed = false; this.floorWon = 0; this.floorLuck = 0; this.skullFree = 0; this.nextX2 = false; this.nextWild = 0; this.tollDisc = 1; this.lastRespun = true;
+    this.mods = this.nextMods || {}; this.nextMods = {}; this.afterBoom = false; this.miss = 0;
+    const plus = (f === 1 ? this.P("p2") : 0) + (this.has("a68") ? 2 : 0) + (this.hasSyn("y15") ? 1 : 0) - (this.event === "rush" ? 2 : 0) - (this.bossId === "ice" ? 1 : 0) - (this.A(6) && f >= 6 ? 1 : 0);
+    this.spinsMax = Math.max(1, SPINS + this.L("a35") + (this.event === "bonus" ? 2 : 0) + (this.mods.spin || 0) + plus);
+    this.spinsLeft = this.spinsMax; this.respinUsed = false; this.wardUsed = false; this.floorWon = 0; this.floorLuck = this.L("a65"); this.skullFree = 0; this.nextX2 = false; this.nextWild = 0; this.tollDisc = 1; this.lastRespun = true;
     this.fuse = Math.min(this.fuseMax() - 1, Math.max(0, this.fuse - 2)); // 폭탄 해체반을 팔아 칸이 줄어도 가득 찬 채로 남지 않게
     this.toll = this.tollNow(); this.phase = "spin";
   }
-  tollNow() { return Math.max(1, Math.round(tollOf(this.floor) * (this.event === "tax" ? 1.2 : 1) * Math.max(0.5, 1 - 0.12 * this.L("a29")) * (this.mods.toll || 1) * (this.tollDisc || 1))); }
-  fuseMax() { return FUSE_MAX + 3 * this.L("a31"); }
-  luck() { return this.luckPerm + this.floorLuck + 2 * this.L("a41") + 3 * this.L("a42") + (this.hasSyn("y8") ? 4 : 0) + (this.has("a50") ? 6 : 0); }
-  itemCap() { return MAX_ITEMS + 2 * this.L("a48"); }
+  tollNow() {
+    const asc = (this.A(1) ? 1.1 : 1) * (this.A(9) ? 1.15 : 1) * (this.boss && this.A(4) ? 1.25 : 1) * (this.bossId === "dealer" ? 1.6 : 1);
+    return Math.max(1, Math.round(tollOf(this.floor) * asc * (this.event === "tax" ? 1.2 : 1) * Math.max(0.5, 1 - 0.12 * this.L("a29")) * (this.mods.toll || 1) * (this.tollDisc || 1)));
+  }
+  fuseMax() { return FUSE_MAX + 3 * this.L("a31") + this.P("p5"); }
+  luck() { return this.luckPerm + this.floorLuck + 2 * this.L("a41") + 3 * this.L("a42") + (this.hasSyn("y8") ? 4 : 0) + (this.has("a50") ? 6 : 0) + this.P("p6"); }
+  itemCap() { return MAX_ITEMS + 2 * this.L("a48") + this.P("p7"); }
   // ---------- 그림 ----------
   weights(col) {
     const w = {}; for (const id of SYM_IDS) w[id] = SYMS[id].w;
@@ -50,9 +59,11 @@ export class SlotGame {
     w.lemon = Math.max(4, w.lemon - 22 * this.L("a13")); w.bell = Math.max(4, w.bell - 16 * this.L("a14")); w.bomb = Math.max(1, w.bomb - 3 * this.L("a34"));
     if (this.event === "bombs") w.bomb += 7; if (this.event === "lucky") w.wild += 4; if (this.event === "broken" && col === COLS - 1) w.wild = 0;
     if (this.boss) w.bomb += 2;
-    w.skull = skullW(this.floor) * (this.mods.skull || 1) * Math.pow(0.6, this.L("a42"));
+    if (this.event === "sevens") w.seven *= 3; if (this.bossId === "void") w.bomb += 6; if (this.A(7)) w.bomb += 2;
+    if (this.bossId === "ice" && col === 2) { w.wild = 0; w.gem = 0; w.seven = 0; }
+    w.skull = skullW(this.A(2) ? Math.max(2, this.floor + 1) : this.floor) * (this.mods.skull || 1) * Math.pow(0.6, this.L("a42"));
     const lk = this.luck(); if (lk > 0) { for (const s of LUCK_SYMS) w[s] *= 1 + 0.09 * lk; w.bomb /= 1 + 0.05 * lk; w.skull /= 1 + 0.05 * lk; }
-    if (this.mods.peace) { w.bomb = 0; w.skull = 0; } if (this.skullFree > 0) w.skull = 0;
+    if (this.mods.peace || this.event === "fog") { w.bomb = 0; w.skull = 0; } if (this.skullFree > 0) w.skull = 0;
     return w;
   }
   roll(col) { const w = this.weights(col); let sum = 0; for (const k in w) sum += w[k]; let r = this.rng() * sum; for (const k in w) { r -= w[k]; if (r <= 0) return k; } return "cherry"; }
@@ -85,7 +96,7 @@ export class SlotGame {
   evaluate(g) {
     const wins = []; const L = this.lines();
     for (const [id, cells] of Object.entries(L)) {
-      const dirs = [cells]; if (this.has("a18")) dirs.push(cells.slice().reverse());
+      const dirs = [cells]; if (this.has("a18") || this.event === "mirror") dirs.push(cells.slice().reverse());
       let done5 = false;
       dirs.forEach((cs, di) => {
         if (done5) return; const { n, sym } = this.countLine(cs, g); if (n < 3) return; if (n === 5) done5 = true;
@@ -96,6 +107,10 @@ export class SlotGame {
         if (n === 5 && this.has("a20")) { this.credit("a20", pay * this.L("a20")); pay *= 1 + this.L("a20"); }
         if (n === 4 && this.has("a21")) { pay += 15 * this.L("a21"); this.credit("a21", 15 * this.L("a21")); }
         if (this.hasSyn("y3")) pay *= 1.25;
+        if (sym === "lemon" && this.has("a51")) { pay += 5 * this.L("a51"); this.credit("a51", 5 * this.L("a51")); }
+        if (id === "mid" && n === 5 && this.has("a62")) { const m = this.L("a62") >= 2 ? 5 : 3; this.credit("a62", pay * (m - 1)); pay *= m; }
+        if (this.has("a64") && cs.slice(0, n).some(([r, c]) => g[r][c] === "wild")) { const m = 0.5 * this.L("a64"); this.credit("a64", pay * m); pay *= 1 + m; }
+        if (sym === "seven" && this.hasSyn("y12")) pay *= 2;
         if (di === 1) this.credit("a18", pay); if (id === "w" || id === "m") this.credit("a17", pay);
         wins.push({ line: id, rev: di === 1 ? 1 : 0, cells: cs.slice(0, n), sym, n, pay: Math.round(pay) });
       });
@@ -108,6 +123,9 @@ export class SlotGame {
     const g = []; for (let r = 0; r < ROWS; r++) { g.push([]); for (let c = 0; c < COLS; c++) g[r].push(this.roll(c)); }
     const wilds = this.L("a37") + (this.nextWild || 0); this.nextWild = 0;
     for (let k = 0; k < wilds; k++) { const r = Math.floor(this.rng() * ROWS), c = Math.floor(this.rng() * COLS); g[r][c] = "wild"; }
+    if (this.has("a54") && this.rng() < Math.min(0.9, 0.2 * this.L("a54") * (this.hasSyn("y11") ? 2 : 1))) { const r = Math.floor(this.rng() * ROWS), c = Math.floor(this.rng() * COLS); if (g[r][c] !== "wild") g[r][c] = "star"; }
+    if (this.has("a66")) { const sk = []; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (g[r][c] === "skull") sk.push([r, c]); const lim = this.hasSyn("y14") ? 3 : this.L("a66"); if (sk.length && sk.length <= lim) { for (const [r, c] of sk) g[r][c] = "wild"; this.shielded = sk.length; } }
+    if (this.bossId === "crow") { let best = null, bv = -1; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const v = this.value(g[r][c]); if (v > bv) { bv = v; best = [r, c]; } } if (best && bv > 0) { g[best[0]][best[1]] = "skull"; this.stolen = best; } }
     return g;
   }
   /** 그림판 하나를 점수로 (돌리기·릴 다시 돌리기 공용). 상태는 안 바꿈 (기여 기록만) */
@@ -119,6 +137,10 @@ export class SlotGame {
     if (wins.some(w => w.n === 5) && this.has("a38")) { mul *= this.L("a38") >= 2 ? 8 : 5; fx.push("jackpot"); }
     const flat = g.flat(), first = flat.find(s => s !== "wild"); if (first && !BLOCK.has(first) && flat.every(s => s === "wild" || this.same(first, s))) { mul *= 5; fx.push("fullscreen"); }
     if (this.mods.win) mul *= this.mods.win;
+    if (this.event === "rush") mul *= 1.6; if (this.event === "fog") mul *= 0.85; if (this.bossId === "dealer") mul *= 1.4;
+    if (base && this.has("a59") && this.coins < this.toll) { mul *= 1 + 0.5 * this.L("a59"); fx.push("edge"); }
+    if (base && this.has("a63") && this.afterBoom) { mul *= 1 + 0.5 * this.L("a63"); fx.push("afterboom"); }
+    if (base && this.has("a69") && g.flat().filter(s => s === "wild").length >= 3) { mul *= 3; fx.push("wildking"); }
     if (this.nextX2) { mul *= 2; fx.push("x2"); }
     return { wins, base, mul, fx, gain: Math.round(base * mul) };
   }
@@ -136,7 +158,7 @@ export class SlotGame {
       if (this.has("a50")) { fx.push("immune"); }
       else if (this.has("a43") && !this.wardUsed) { this.wardUsed = true; fx.push("ward"); }
       else if (this.hasSyn("y10")) { extra += 40; fx.push("priest"); }
-      else { const lost = Math.max(5, Math.floor(this.coins * CURSE_LOSS)); curse = { cells: cc, lost: Math.min(this.coins, lost), cancelled: gain }; gain = 0; wins = []; this.st.curses++; }
+      else { const lost = Math.max(5, Math.floor(this.coins * (this.A(10) ? 0.2 : CURSE_LOSS))); curse = { cells: cc, lost: Math.min(this.coins, lost), cancelled: gain }; gain = 0; wins = []; this.st.curses++; }
     }
     if (curse) this.coins -= curse.lost;
     this.chain = wins.length ? this.chain + 1 : 0;
@@ -147,28 +169,40 @@ export class SlotGame {
     if (wildN && this.hasSyn("y1")) { extra += wildN * 5; fx.push("storm"); }
     if (wins.length && this.has("a46")) { this.floorLuck += this.L("a46"); fx.push("luckup"); }
     if (this.skullFree > 0) this.skullFree--;
+    // 3차 증강
+    if (this.has("a52") && wins.some(w => w.sym === "bell")) { this.floorLuck += this.L("a52"); fx.push("bell"); }
+    if (this.has("a53") && wins.some(w => w.sym === "melon")) { this.nextWild = (this.nextWild || 0) + this.L("a53"); fx.push("seed"); }
+    { const gems = flat.filter(s => s === "gem").length; if (gems >= 2 && this.has("a55")) { const v = this.value("gem") * 2 * this.L("a55"); extra += v; this.credit("a55", v); fx.push("jewel"); } }
+    { const sv = flat.filter(s => s === "seven").length; if (sv && this.has("a56")) { const v = sv * 6 * this.L("a56"); extra += v; this.credit("a56", v); fx.push("sevenc"); } }
+    if (!wins.length) { this.miss++; if (this.miss >= 2 && this.has("a61")) { this.nextWild = (this.nextWild || 0) + 2 * this.L("a61"); this.miss = 0; fx.push("magnet"); } } else this.miss = 0;
+    if (this.shielded) { fx.push("shield"); this.shielded = 0; }
+    const stolen = this.stolen || null; this.stolen = null;
     // 폭탄
     const bombs = flat.filter(s => s === "bomb").length; let boom = null;
     if (bombs) { if (this.has("a32")) { extra += bombs * 10 * this.L("a32"); this.credit("a32", bombs * 10 * this.L("a32")); fx.push("collector"); } this.fuse += bombs; }
     this.coins += gain + extra; this.floorWon += gain + extra; this.st.won += gain + extra; this.st.spins++; this.st.lines += wins.length;
     if (fx.includes("jackpot") || fx.includes("fullscreen")) this.st.jackpots++; if (wins.some(w => w.n === 5)) this.st.five++;
     if (gain + extra > this.st.best) { this.st.best = gain + extra; this.bestSpin = { grid: g, wins, gain: gain + extra, floor: this.floor, fx }; }
-    if (this.fuse >= this.fuseMax()) { this.fuse = 0; this.st.booms++; if (this.has("a33")) { const b = this.floor * (this.hasSyn("y4") ? 40 : 20) * this.L("a33"); this.coins += b; this.credit("a33", b); boom = { gain: b }; } else { const lost = Math.floor(this.coins * BOOM_LOSS); this.coins -= lost; boom = { lost }; } }
+    if (this.fuse >= this.fuseMax()) { this.fuse = 0; this.st.booms++; if (this.has("a63")) this.afterBoom = true; if (this.has("a33")) { const b = this.floor * (this.hasSyn("y4") ? 40 : 20) * this.L("a33"); this.coins += b; this.credit("a33", b); boom = { gain: b }; } else { const lost = Math.floor(this.coins * (this.bossId === "void" ? 0.4 : BOOM_LOSS)); this.coins -= lost; boom = { lost }; } }
     this.st.luckMax = Math.max(this.st.luckMax, this.luck());
     this.spinsLeft--; this.grid = g; this.lastRespun = false;
     const tier = this.tierOf(gain + extra);
-    const out = { ok: true, grid: g, respun, wins, base, mul: +mul.toFixed(2), gain, extra, fx, bombs, skulls, curse, boom, tier, fuse: this.fuse, coins: this.coins, spinsLeft: this.spinsLeft };
+    const out = { ok: true, grid: g, respun, wins, base, mul: +mul.toFixed(2), gain, extra, fx, bombs, skulls, curse, boom, tier, fuse: this.fuse, coins: this.coins, spinsLeft: this.spinsLeft, stolen };
     if (this.spinsLeft <= 0) out.end = this.floorEnd();
     this.last = out; return out;
   }
   tierOf(v) { let t = -1; WIN_TIERS.forEach((x, i) => { if (v >= Math.max(20, this.toll * x.at)) t = i; }); return t; }
   floorEnd() {
     let per = INTEREST.per, cap = INTEREST.cap; if (this.has("a24")) { per = 8; cap += 5 * this.L("a24"); } if (this.hasSyn("y5")) cap *= 2;
-    const interest = Math.min(cap, Math.floor(this.coins / per)), comp = this.has("a30") ? Math.floor(this.coins * 0.1 * this.L("a30")) : 0;
-    const vaultGain = this.vault ? Math.floor(this.vault * (VAULT_RATE + 0.1 * this.L("a45"))) : 0; this.vault += vaultGain; this.st.vaultMax = Math.max(this.st.vaultMax, this.vault);
+    if (this.has("a57")) per = Math.min(per, this.L("a57") >= 2 ? 5 : 7); if (this.A(8)) cap = Math.max(0, cap - 2);
+    const interest = Math.min(cap, Math.floor(this.coins / per)) * (this.event === "payday" ? 2 : 1), comp = this.has("a30") ? Math.floor(this.coins * 0.1 * this.L("a30")) : 0;
+    const piggy = this.has("a58") ? Math.floor(this.floorWon * 0.1 * this.L("a58") * (this.hasSyn("y13") ? 2 : 1)) : 0; if (piggy) { this.coins += piggy; this.credit("a58", piggy); }
+    const gift = this.has("a70") && this.items.length < this.itemCap() ? ITEM_IDS[Math.floor(this.rng() * ITEM_IDS.length)] : null; if (gift) this.addItem(gift);
+    this.sale = this.event === "sale";
+    const vaultGain = this.vault ? Math.floor(this.vault * (VAULT_RATE + 0.1 * this.L("a45") + 0.15 * this.L("a67") + 0.03 * this.P("p8"))) : 0; this.vault += vaultGain; this.st.vaultMax = Math.max(this.st.vaultMax, this.vault);
     if (comp) this.credit("a30", comp); if (interest && this.has("a24")) this.credit("a24", interest); if (vaultGain && this.has("a45")) this.credit("a45", Math.floor(this.vault * 0.1 * this.L("a45")));
     this.coins += interest + comp; const toll = this.toll, ok = this.coins >= toll;
-    const res = { floor: this.floor, interest, comp, vaultGain, vault: this.vault, toll, ok, won: this.floorWon };
+    const res = { floor: this.floor, interest, comp, vaultGain, vault: this.vault, toll, ok, won: this.floorWon, piggy, gift };
     this.hist.push({ f: this.floor, won: this.floorWon, coins: this.coins, toll, vault: this.vault });
     if (!ok) { this.phase = "over"; res.coins = this.coins; return res; }
     this.coins -= toll; res.coins = this.coins; this.phase = "shop"; this.rerolls = 0; this.freeRerolls = this.L("a28"); this.freeItems = this.L("a49"); this.noReroll = false; this.freeCard = false; this.dealDone = false;
@@ -176,7 +210,7 @@ export class SlotGame {
     return res;
   }
   // ---------- 상점 ----------
-  priceOf(id) { const r = AUG[id].r; return Math.round(RARITY_PRICE[r] * (1 + (this.floor - 1) * 0.12) * Math.max(0.5, 1 - 0.25 * this.L("a27")) * (this.has(id) ? 1.2 : 1)); }
+  priceOf(id) { const r = AUG[id].r; return Math.max(1, Math.round(RARITY_PRICE[r] * (1 + (this.floor - 1) * 0.12) * Math.max(0.5, 1 - 0.25 * this.L("a27")) * (this.has(id) ? 1.2 : 1) * (1 - 0.05 * this.P("p4")) * (this.A(5) ? 1.15 : 1) * (this.sale ? 0.7 : 1))); }
   canLevel(id) { return this.has(id) && !NO_LEVEL.has(id) && (this.lv[id] || 1) < MAX_LV; }
   pickAug(exclude = []) {
     const pool = AUGS.filter(a => !exclude.includes(a.id) && (!this.has(a.id) || this.canLevel(a.id))); if (!pool.length) return null;
@@ -196,9 +230,9 @@ export class SlotGame {
     while (out.length < n && pool.length) out.push(pool.splice(Math.floor(this.rng() * pool.length), 1)[0]);
     return out;
   }
-  legendChoices(pool0) { const pool = (pool0 || AUGS.filter(a => a.r === "legend" && !this.has(a.id))).map(a => a.id || a); const out = []; while (out.length < 2 && pool.length) out.push(pool.splice(Math.floor(this.rng() * pool.length), 1)[0]); return out.length ? out : null; }
+  legendChoices(pool0) { const pool = (pool0 || AUGS.filter(a => a.r === "legend" && !this.has(a.id))).map(a => a.id || a); const out = [], n = this.P("p9") ? 3 : 2; while (out.length < n && pool.length) out.push(pool.splice(Math.floor(this.rng() * pool.length), 1)[0]); return out.length ? out : null; }
   rerollCost() { return this.freeRerolls > 0 ? 0 : 2 + this.rerolls; }
-  addAug(id) { if (this.has(id)) { this.lv[id] = Math.min(MAX_LV, (this.lv[id] || 1) + 1); if (this.lv[id] >= 2) this.st.lv2 = Object.values(this.lv).filter(v => v >= 2).length; } else { this.augs.push(id); this.lv[id] = 1; } }
+  addAug(id) { if (id === "a60" && !this.has(id)) for (const s of PAY_UP) this.symUp[s] = (this.symUp[s] || 0) + 1; if (this.has(id)) { this.lv[id] = Math.min(MAX_LV, (this.lv[id] || 1) + 1); if (this.lv[id] >= 2) this.st.lv2 = Object.values(this.lv).filter(v => v >= 2).length; } else { this.augs.push(id); this.lv[id] = 1; } }
   addItem(id) { if (this.items.length >= this.itemCap()) return false; this.items.push(id); return true; }
   buy(i) {
     if (this.phase !== "shop") return { ok: false, error: "NOT_SHOP" };
@@ -276,7 +310,7 @@ export class SlotGame {
   summary() { const mvp = Object.entries(this.contrib).sort((a, b) => b[1] - a[1]).slice(0, 3); return { hist: this.hist, best: this.bestSpin, mvp, syns: this.syns(), luck: this.st.luckMax }; }
   pub() {
     return { floor: this.floor, coins: this.coins, augs: this.augs, lv: this.lv, fuse: this.fuse, fuseMax: this.fuseMax(), phase: this.phase, spinsLeft: this.spinsLeft, spinsMax: this.spinsMax, toll: this.toll, event: this.event, boss: this.boss, chain: this.chain,
-      shop: this.phase === "shop" ? this.shop : null, free: this.phase === "shop" ? this.free : null, reroll: this.phase === "shop" ? this.rerollCost() : 0, noReroll: !!this.noReroll, freeCard: !!this.freeCard,
+      bossId: this.bossId, asc: this.asc, perks: this.perks, sale: !!this.sale, shop: this.phase === "shop" ? this.shop : null, free: this.phase === "shop" ? this.free : null, reroll: this.phase === "shop" ? this.rerollCost() : 0, noReroll: !!this.noReroll, freeCard: !!this.freeCard,
       deals: this.phase === "shop" && !this.dealDone ? this.deals : null, vault: this.vault, items: this.items, itemCap: this.itemCap(), luck: this.luck(), skullW: +this.weights(0).skull.toFixed(1), symUp: this.symUp, syns: this.syns(), mods: this.mods, nextMods: this.nextMods,
       x2: this.nextX2, skullFree: this.skullFree, grid: this.grid, st: this.st, lines: Object.keys(this.lines()), vals: Object.fromEntries(SYM_IDS.map(s => [s, this.value(s)])), daily: this.daily };
   }

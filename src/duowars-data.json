@@ -15,27 +15,63 @@
  "difficulty": {
   "easy": {
    "name": "쉬움",
-   "hp": 0.75,
-   "atk": 0.8,
-   "rate": 0.8,
-   "baseHp": 0.85,
-   "coin": 0.8
-  },
-  "normal": {
-   "name": "보통",
    "hp": 1,
    "atk": 1,
    "rate": 1,
    "baseHp": 1,
-   "coin": 1
+   "coin": 0.8,
+   "skull": 0.6,
+   "rampAt": 90,
+   "rampLen": 150,
+   "rampCap": 2.2
+  },
+  "normal": {
+   "name": "보통",
+   "hp": 1.3,
+   "atk": 1.6,
+   "rate": 1.75,
+   "baseHp": 1.25,
+   "coin": 1,
+   "skull": 1,
+   "rampAt": 75,
+   "rampLen": 130,
+   "rampCap": 2.6
   },
   "hard": {
    "name": "어려움",
-   "hp": 1.4,
-   "atk": 1.2,
-   "rate": 1.25,
-   "baseHp": 1.2,
-   "coin": 1.5
+   "hp": 1.7,
+   "atk": 2,
+   "rate": 2.2,
+   "baseHp": 1.45,
+   "coin": 1.5,
+   "skull": 1.3,
+   "rampAt": 60,
+   "rampLen": 110,
+   "rampCap": 3
+  },
+  "veryhard": {
+   "name": "매우 어려움",
+   "hp": 3,
+   "atk": 1.95,
+   "rate": 1.8,
+   "baseHp": 1.9,
+   "coin": 2.2,
+   "skull": 1.6,
+   "rampAt": 45,
+   "rampLen": 95,
+   "rampCap": 3.5
+  },
+  "hell": {
+   "name": "지옥",
+   "hp": 4.2,
+   "atk": 2.3,
+   "rate": 2.1,
+   "baseHp": 2.2,
+   "coin": 3,
+   "skull": 2,
+   "rampAt": 30,
+   "rampLen": 80,
+   "rampCap": 4.2
   }
  },
  "units": {
@@ -855,8 +891,7 @@
     {
      "unit": "slime",
      "at": 3,
-     "every": 4.5,
-     "batch": 2,
+     "every": 5.5,
      "until": 999
     },
     {
@@ -898,7 +933,7 @@
    "desc": "멀리서 침을 쏘는 벌이 나타나요. 원거리로 맞서세요.",
    "length": 2200,
    "playerBaseHp": 3000,
-   "enemyBaseHp": 3200,
+   "enemyBaseHp": 3680,
    "theme": {
     "bg": "land",
     "ground": "stone",
@@ -973,7 +1008,7 @@
    "desc": "얼음슬라임에 맞으면 느려져요. 그리고… 킹 슬라임이 깨어나요!",
    "length": 2300,
    "playerBaseHp": 3200,
-   "enemyBaseHp": 3800,
+   "enemyBaseHp": 4370,
    "theme": {
     "bg": "blueland",
     "ground": "snow",
@@ -1009,6 +1044,13 @@
      "at": 60,
      "every": 12,
      "until": 999
+    },
+    {
+     "unit": "iceslime",
+     "at": 58,
+     "every": 26,
+     "until": 999,
+     "elite": 1
     }
    ],
    "bosses": [
@@ -1040,7 +1082,7 @@
    "desc": "폭탄무당이 뭉친 아군을 노려요. 흩어져서 싸우세요.",
    "length": 2400,
    "playerBaseHp": 3400,
-   "enemyBaseHp": 4300,
+   "enemyBaseHp": 4945,
    "theme": {
     "bg": "desert",
     "ground": "sand",
@@ -1076,6 +1118,13 @@
      "at": 30,
      "every": 9,
      "until": 999
+    },
+    {
+     "unit": "ladybug",
+     "at": 55,
+     "every": 24,
+     "until": 999,
+     "elite": 1
     }
    ],
    "emergency": [
@@ -1110,7 +1159,7 @@
    "desc": "유령파리가 순식간에 날아들어요. 앞줄을 두껍게!",
    "length": 2400,
    "playerBaseHp": 3600,
-   "enemyBaseHp": 4800,
+   "enemyBaseHp": 5520,
    "theme": {
     "bg": "castles",
     "ground": "stone",
@@ -1148,6 +1197,13 @@
      "at": 40,
      "every": 11,
      "until": 999
+    },
+    {
+     "unit": "ghostfly",
+     "at": 52,
+     "every": 22,
+     "until": 999,
+     "elite": 1
     }
    ],
    "emergency": [
@@ -1173,7 +1229,7 @@
    "desc": "단단한 강철달팽이와 기계 골렘. 강한 한 방이 필요해요.",
    "length": 2500,
    "playerBaseHp": 3800,
-   "enemyBaseHp": 5400,
+   "enemyBaseHp": 6210,
    "theme": {
     "bg": "empty",
     "ground": "stone",
@@ -1209,12 +1265,19 @@
      "at": 40,
      "every": 14,
      "until": 999
+    },
+    {
+     "unit": "snail",
+     "at": 49,
+     "every": 20,
+     "until": 999,
+     "elite": 1
     }
    ],
    "bosses": [
     {
      "id": "golem",
-     "at": 140
+     "at": 130
     }
    ],
    "emergency": [
@@ -1240,7 +1303,7 @@
    "desc": "날개돌이는 앞줄을 뛰어넘어요. 뒤쪽도 지키세요.",
    "length": 2500,
    "playerBaseHp": 4000,
-   "enemyBaseHp": 6000,
+   "enemyBaseHp": 6900,
    "theme": {
     "bg": "empty",
     "ground": "planet",
@@ -1277,6 +1340,13 @@
      "at": 20,
      "every": 9,
      "until": 999
+    },
+    {
+     "unit": "wingman",
+     "at": 46,
+     "every": 18,
+     "until": 999,
+     "elite": 1
     }
    ],
    "emergency": [
@@ -1311,7 +1381,7 @@
    "desc": "모든 적이 뒤섞여 몰려와요. 킹 슬라임과 골렘까지!",
    "length": 2600,
    "playerBaseHp": 4200,
-   "enemyBaseHp": 7000,
+   "enemyBaseHp": 8050,
    "theme": {
     "bg": "castles",
     "ground": "dirt",
@@ -1359,16 +1429,23 @@
      "at": 60,
      "every": 12,
      "until": 999
+    },
+    {
+     "unit": "slime",
+     "at": 43,
+     "every": 16,
+     "until": 999,
+     "elite": 1
     }
    ],
    "bosses": [
     {
      "id": "kingslime",
-     "at": 90
+     "at": 80
     },
     {
      "id": "golem",
-     "at": 180
+     "at": 170
     }
    ],
    "emergency": [
@@ -1394,7 +1471,7 @@
    "desc": "혼돈 마왕이 기다리고 있어요. 모든 힘을 모으세요!",
    "length": 2700,
    "playerBaseHp": 4500,
-   "enemyBaseHp": 8000,
+   "enemyBaseHp": 9200,
    "theme": {
     "bg": "castles",
     "ground": "planet",
@@ -1443,12 +1520,19 @@
      "at": 50,
      "every": 12,
      "until": 999
+    },
+    {
+     "unit": "slime",
+     "at": 40,
+     "every": 14,
+     "until": 999,
+     "elite": 1
     }
    ],
    "bosses": [
     {
      "id": "demon",
-     "at": 100
+     "at": 90
     }
    ],
    "emergency": [
@@ -1476,6 +1560,954 @@
     "repeat": 400
    },
    "par": 270
+  },
+  {
+   "id": 11,
+   "name": "노을 평원",
+   "desc": "익숙한 초원이 붉게 물들었어요. 정예 슬라임 무리를 조심!",
+   "length": 2700,
+   "playerBaseHp": 4600,
+   "enemyBaseHp": 9000,
+   "theme": {
+    "bg": "grass",
+    "ground": "grass",
+    "sky": [
+     "#ffd9a8",
+     "#fff1dc"
+    ],
+    "deco": [
+     "tree",
+     "bush1",
+     "fence",
+     "treeSmall_green1"
+    ],
+    "weather": "petals",
+    "tint": "rgba(255,120,40,0.12)"
+   },
+   "waves": [
+    {
+     "unit": "slime",
+     "at": 3,
+     "every": 4,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "mouse",
+     "at": 12,
+     "every": 7,
+     "until": 999
+    },
+    {
+     "unit": "bee",
+     "at": 25,
+     "every": 9,
+     "until": 999
+    },
+    {
+     "unit": "slime",
+     "at": 40,
+     "every": 16,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "spikeman",
+     "at": 70,
+     "every": 22,
+     "until": 999
+    }
+   ],
+   "bosses": [
+    {
+     "id": "kingslime",
+     "at": 95,
+     "mul": 1.6
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.5,
+     "spawn": [
+      {
+       "unit": "spikeman",
+       "n": 5
+      }
+     ]
+    },
+    {
+     "pct": 0.25,
+     "spawn": [
+      {
+       "unit": "slime",
+       "n": 6,
+       "elite": 1
+      }
+     ]
+    }
+   ],
+   "reward": {
+    "first": 3600,
+    "repeat": 470
+   },
+   "par": 295
+  },
+  {
+   "id": 12,
+   "name": "독버섯 늪",
+   "desc": "밤의 버섯 숲. 유령파리가 떼로 날아와요.",
+   "length": 2700,
+   "playerBaseHp": 4700,
+   "enemyBaseHp": 9800,
+   "theme": {
+    "bg": "shroom",
+    "ground": "grass",
+    "sky": [
+     "#3a1f4f",
+     "#7b4a8f"
+    ],
+    "deco": [
+     "bush2",
+     "tree",
+     "bush1"
+    ],
+    "weather": "spores",
+    "tint": "rgba(40,0,60,0.3)",
+    "night": 1
+   },
+   "waves": [
+    {
+     "unit": "ghostfly",
+     "at": 4,
+     "every": 5,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "slime",
+     "at": 3,
+     "every": 6,
+     "until": 999
+    },
+    {
+     "unit": "iceslime",
+     "at": 30,
+     "every": 12,
+     "until": 999
+    },
+    {
+     "unit": "ghostfly",
+     "at": 50,
+     "every": 18,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "wingman",
+     "at": 80,
+     "every": 14,
+     "until": 999
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.5,
+     "spawn": [
+      {
+       "unit": "ghostfly",
+       "n": 8
+      }
+     ]
+    }
+   ],
+   "advance": {
+    "at": 0.5,
+    "spawn": [
+     {
+      "unit": "wingman",
+      "n": 4
+     },
+     {
+      "unit": "ghostfly",
+      "n": 4
+     }
+    ]
+   },
+   "reward": {
+    "first": 4200,
+    "repeat": 520
+   },
+   "par": 310
+  },
+  {
+   "id": 13,
+   "name": "고장 난 놀이공원",
+   "desc": "장난감 도시가 폭주했어요. 폭탄무당이 줄지어 와요.",
+   "length": 2800,
+   "playerBaseHp": 4800,
+   "enemyBaseHp": 10800,
+   "theme": {
+    "bg": "land",
+    "ground": "grass",
+    "sky": [
+     "#9fd3ff",
+     "#e3f3ff"
+    ],
+    "deco": [
+     "fence",
+     "tree",
+     "bush2"
+    ],
+    "weather": null,
+    "tint": null
+   },
+   "waves": [
+    {
+     "unit": "ladybug",
+     "at": 6,
+     "every": 8,
+     "until": 999
+    },
+    {
+     "unit": "mouse",
+     "at": 4,
+     "every": 5,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "bee",
+     "at": 20,
+     "every": 8,
+     "until": 999
+    },
+    {
+     "unit": "ladybug",
+     "at": 60,
+     "every": 20,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "snail",
+     "at": 90,
+     "every": 26,
+     "until": 999
+    }
+   ],
+   "bosses": [
+    {
+     "id": "golem",
+     "at": 130,
+     "mul": 1.1
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.5,
+     "spawn": [
+      {
+       "unit": "ladybug",
+       "n": 5
+      }
+     ]
+    }
+   ],
+   "reward": {
+    "first": 4800,
+    "repeat": 570
+   },
+   "par": 325
+  },
+  {
+   "id": 14,
+   "name": "얼어붙은 왕좌",
+   "desc": "얼음 동굴 깊은 곳. 킹 슬라임 둘이 동시에!",
+   "length": 2800,
+   "playerBaseHp": 5000,
+   "enemyBaseHp": 11500,
+   "theme": {
+    "bg": "blueland",
+    "ground": "snow",
+    "sky": [
+     "#8fb8e8",
+     "#dff0ff"
+    ],
+    "deco": [
+     "treeSmall_green1",
+     "bush1",
+     "tree"
+    ],
+    "weather": "snow",
+    "tint": "rgba(120,170,255,0.18)"
+   },
+   "waves": [
+    {
+     "unit": "iceslime",
+     "at": 4,
+     "every": 6,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "slime",
+     "at": 3,
+     "every": 6,
+     "until": 999
+    },
+    {
+     "unit": "snail",
+     "at": 40,
+     "every": 22,
+     "until": 999
+    },
+    {
+     "unit": "iceslime",
+     "at": 55,
+     "every": 16,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "wingman",
+     "at": 75,
+     "every": 13,
+     "until": 999
+    }
+   ],
+   "bosses": [
+    {
+     "id": "kingslime",
+     "at": 80,
+     "mul": 1.8
+    },
+    {
+     "id": "kingslime",
+     "at": 140,
+     "mul": 2.2
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.4,
+     "spawn": [
+      {
+       "unit": "iceslime",
+       "n": 6,
+       "elite": 1
+      }
+     ]
+    }
+   ],
+   "reward": {
+    "first": 5400,
+    "repeat": 620
+   },
+   "par": 340
+  },
+  {
+   "id": 15,
+   "name": "용암 공장",
+   "desc": "기계 골렘이 용암 속에서 다시 깨어났어요.",
+   "length": 2900,
+   "playerBaseHp": 5200,
+   "enemyBaseHp": 12500,
+   "theme": {
+    "bg": "desert",
+    "ground": "dirt",
+    "sky": [
+     "#5a1a10",
+     "#c9532b"
+    ],
+    "deco": [
+     "treeDead",
+     "bush2"
+    ],
+    "weather": "embers",
+    "tint": "rgba(120,20,0,0.28)"
+   },
+   "waves": [
+    {
+     "unit": "ladybug",
+     "at": 5,
+     "every": 7,
+     "until": 999
+    },
+    {
+     "unit": "snail",
+     "at": 15,
+     "every": 18,
+     "until": 999
+    },
+    {
+     "unit": "spikeman",
+     "at": 30,
+     "every": 12,
+     "until": 999
+    },
+    {
+     "unit": "ladybug",
+     "at": 50,
+     "every": 15,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "slime",
+     "at": 3,
+     "every": 4,
+     "until": 999,
+     "batch": 2
+    }
+   ],
+   "bosses": [
+    {
+     "id": "golem",
+     "at": 100,
+     "mul": 1.5
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.5,
+     "spawn": [
+      {
+       "unit": "spikeman",
+       "n": 6,
+       "elite": 1
+      }
+     ]
+    },
+    {
+     "pct": 0.2,
+     "spawn": [
+      {
+       "unit": "snail",
+       "n": 4
+      }
+     ]
+    }
+   ],
+   "advance": {
+    "at": 0.55,
+    "spawn": [
+     {
+      "unit": "ladybug",
+      "n": 6
+     }
+    ]
+   },
+   "reward": {
+    "first": 6000,
+    "repeat": 670
+   },
+   "par": 355
+  },
+  {
+   "id": 16,
+   "name": "폭풍 하늘성",
+   "desc": "날개돌이가 뒤를 노리고, 벌 떼가 하늘을 덮어요.",
+   "length": 3000,
+   "playerBaseHp": 5400,
+   "enemyBaseHp": 13500,
+   "theme": {
+    "bg": "castles",
+    "ground": "planet",
+    "sky": [
+     "#14081f",
+     "#3a1d5c"
+    ],
+    "deco": [
+     "towerAlt",
+     "castleWallAlt",
+     "moon",
+     "treeDead"
+    ],
+    "weather": "storm",
+    "tint": "rgba(30,10,60,0.42)",
+    "night": 1
+   },
+   "waves": [
+    {
+     "unit": "wingman",
+     "at": 4,
+     "every": 6,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "bee",
+     "at": 8,
+     "every": 6,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "mouse",
+     "at": 15,
+     "every": 6,
+     "until": 999
+    },
+    {
+     "unit": "wingman",
+     "at": 45,
+     "every": 14,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "ghostfly",
+     "at": 60,
+     "every": 9,
+     "until": 999
+    }
+   ],
+   "bosses": [
+    {
+     "id": "golem",
+     "at": 120,
+     "mul": 1.6
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.5,
+     "spawn": [
+      {
+       "unit": "wingman",
+       "n": 8
+      }
+     ]
+    }
+   ],
+   "advance": {
+    "at": 0.5,
+    "spawn": [
+     {
+      "unit": "wingman",
+      "n": 6,
+      "elite": 1
+     }
+    ]
+   },
+   "reward": {
+    "first": 6600,
+    "repeat": 720
+   },
+   "par": 370
+  },
+  {
+   "id": 17,
+   "name": "가시 요새",
+   "desc": "가시돌이 정예 부대가 쉬지 않고 밀려와요.",
+   "length": 3000,
+   "playerBaseHp": 5600,
+   "enemyBaseHp": 14500,
+   "theme": {
+    "bg": "castles",
+    "ground": "planet",
+    "sky": [
+     "#14081f",
+     "#3a1d5c"
+    ],
+    "deco": [
+     "towerAlt",
+     "castleWallAlt",
+     "moon",
+     "treeDead"
+    ],
+    "weather": "storm",
+    "tint": "rgba(30,10,60,0.42)",
+    "night": 1
+   },
+   "waves": [
+    {
+     "unit": "spikeman",
+     "at": 5,
+     "every": 8,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "slime",
+     "at": 3,
+     "every": 4,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "snail",
+     "at": 30,
+     "every": 18,
+     "until": 999
+    },
+    {
+     "unit": "spikeman",
+     "at": 40,
+     "every": 13,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "ladybug",
+     "at": 70,
+     "every": 12,
+     "until": 999
+    }
+   ],
+   "bosses": [
+    {
+     "id": "demon",
+     "at": 150,
+     "mul": 1
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.5,
+     "spawn": [
+      {
+       "unit": "spikeman",
+       "n": 8,
+       "elite": 1
+      }
+     ]
+    }
+   ],
+   "reward": {
+    "first": 7200,
+    "repeat": 770
+   },
+   "par": 385
+  },
+  {
+   "id": 18,
+   "name": "마왕의 정원",
+   "desc": "혼돈 마왕이 골렘을 거느리고 나타나요.",
+   "length": 3100,
+   "playerBaseHp": 5800,
+   "enemyBaseHp": 15500,
+   "theme": {
+    "bg": "empty",
+    "ground": "planet",
+    "sky": [
+     "#05030c",
+     "#24133d"
+    ],
+    "deco": [
+     "moon",
+     "towerSmallAlt",
+     "treeDead"
+    ],
+    "weather": "storm",
+    "tint": "rgba(10,0,30,0.5)",
+    "night": 1
+   },
+   "waves": [
+    {
+     "unit": "ghostfly",
+     "at": 4,
+     "every": 5,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "spikeman",
+     "at": 10,
+     "every": 9,
+     "until": 999
+    },
+    {
+     "unit": "snail",
+     "at": 25,
+     "every": 16,
+     "until": 999
+    },
+    {
+     "unit": "wingman",
+     "at": 40,
+     "every": 11,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "ladybug",
+     "at": 55,
+     "every": 11,
+     "until": 999,
+     "elite": 1
+    }
+   ],
+   "bosses": [
+    {
+     "id": "golem",
+     "at": 80,
+     "mul": 1.8
+    },
+    {
+     "id": "demon",
+     "at": 170,
+     "mul": 1.3
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.5,
+     "spawn": [
+      {
+       "unit": "wingman",
+       "n": 6,
+       "elite": 1
+      }
+     ]
+    },
+    {
+     "pct": 0.2,
+     "spawn": [
+      {
+       "unit": "spikeman",
+       "n": 8,
+       "elite": 1
+      }
+     ]
+    }
+   ],
+   "reward": {
+    "first": 7800,
+    "repeat": 820
+   },
+   "par": 400
+  },
+  {
+   "id": 19,
+   "name": "끝없는 밤",
+   "desc": "모든 적이 정예로 쏟아지는 밤. 운이 필요해요.",
+   "length": 3200,
+   "playerBaseHp": 6000,
+   "enemyBaseHp": 17000,
+   "theme": {
+    "bg": "empty",
+    "ground": "planet",
+    "sky": [
+     "#05030c",
+     "#24133d"
+    ],
+    "deco": [
+     "moon",
+     "towerSmallAlt",
+     "treeDead"
+    ],
+    "weather": "storm",
+    "tint": "rgba(10,0,30,0.5)",
+    "night": 1
+   },
+   "waves": [
+    {
+     "unit": "slime",
+     "at": 3,
+     "every": 5,
+     "until": 999,
+     "batch": 2,
+     "elite": 1
+    },
+    {
+     "unit": "mouse",
+     "at": 6,
+     "every": 7,
+     "until": 999,
+     "batch": 2,
+     "elite": 1
+    },
+    {
+     "unit": "bee",
+     "at": 15,
+     "every": 10,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "snail",
+     "at": 30,
+     "every": 20,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "wingman",
+     "at": 45,
+     "every": 12,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "ghostfly",
+     "at": 20,
+     "every": 8,
+     "until": 999
+    }
+   ],
+   "bosses": [
+    {
+     "id": "kingslime",
+     "at": 70,
+     "mul": 3
+    },
+    {
+     "id": "demon",
+     "at": 160,
+     "mul": 1.6
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.5,
+     "spawn": [
+      {
+       "unit": "spikeman",
+       "n": 10,
+       "elite": 1
+      }
+     ]
+    }
+   ],
+   "advance": {
+    "at": 0.5,
+    "spawn": [
+     {
+      "unit": "ladybug",
+      "n": 6,
+      "elite": 1
+     }
+    ]
+   },
+   "reward": {
+    "first": 8400,
+    "repeat": 870
+   },
+   "par": 415
+  },
+  {
+   "id": 20,
+   "name": "운명의 룰렛",
+   "desc": "최후의 결전. 보스 셋이 차례로 몰려와요.",
+   "length": 3300,
+   "playerBaseHp": 6500,
+   "enemyBaseHp": 20000,
+   "theme": {
+    "bg": "empty",
+    "ground": "planet",
+    "sky": [
+     "#05030c",
+     "#24133d"
+    ],
+    "deco": [
+     "moon",
+     "towerSmallAlt",
+     "treeDead"
+    ],
+    "weather": "storm",
+    "tint": "rgba(10,0,30,0.5)",
+    "night": 1
+   },
+   "waves": [
+    {
+     "unit": "slime",
+     "at": 3,
+     "every": 4,
+     "until": 999,
+     "batch": 3,
+     "elite": 1
+    },
+    {
+     "unit": "spikeman",
+     "at": 8,
+     "every": 8,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "ghostfly",
+     "at": 12,
+     "every": 7,
+     "until": 999,
+     "batch": 2
+    },
+    {
+     "unit": "snail",
+     "at": 25,
+     "every": 16,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "wingman",
+     "at": 35,
+     "every": 10,
+     "until": 999,
+     "elite": 1
+    },
+    {
+     "unit": "ladybug",
+     "at": 45,
+     "every": 10,
+     "until": 999,
+     "elite": 1
+    }
+   ],
+   "bosses": [
+    {
+     "id": "kingslime",
+     "at": 60,
+     "mul": 3.5
+    },
+    {
+     "id": "golem",
+     "at": 130,
+     "mul": 2.2
+    },
+    {
+     "id": "demon",
+     "at": 210,
+     "mul": 2
+    }
+   ],
+   "emergency": [
+    {
+     "pct": 0.6,
+     "spawn": [
+      {
+       "unit": "spikeman",
+       "n": 8,
+       "elite": 1
+      }
+     ]
+    },
+    {
+     "pct": 0.3,
+     "spawn": [
+      {
+       "unit": "wingman",
+       "n": 8,
+       "elite": 1
+      }
+     ]
+    },
+    {
+     "pct": 0.1,
+     "spawn": [
+      {
+       "unit": "snail",
+       "n": 5,
+       "elite": 1
+      }
+     ]
+    }
+   ],
+   "reward": {
+    "first": 9000,
+    "repeat": 920
+   },
+   "par": 430
   }
  ],
  "donor": {
@@ -2097,5 +3129,698 @@
   "meteor": "운석 낙하",
   "random": "랜덤 이벤트",
   "bossRush": "보스 러시"
+ },
+ "slot": {
+  "reels": 5,
+  "cd": 0.9,
+  "refCost": 150,
+  "costExp": 0.85,
+  "unitTotal": 100,
+  "valueRatio": 1.05,
+  "minCost": 60,
+  "w": {
+   "wild": 6,
+   "coin": 9,
+   "bomb": 5,
+   "skull": 6
+  },
+  "coinRef": 0.25,
+  "skullFrom": 3,
+  "bombFrom": 2,
+  "curseElites": 2,
+  "fuseMax": 6,
+  "boomBase": 0.06,
+  "augAt": [
+   20,
+   65,
+   120,
+   185,
+   260,
+   345,
+   440
+  ],
+  "maxAugs": 7,
+  "rerollCost": 60,
+  "dealAt": [
+   150,
+   300,
+   470
+  ],
+  "dealSec": 25,
+  "maxItems": 3,
+  "autoEvery": 10,
+  "syms": {
+   "wild": {
+    "icon": "🃏",
+    "name": "와일드",
+    "desc": "가장 많이 나온 유닛 그림으로 바뀌어요"
+   },
+   "coin": {
+    "icon": "🪙",
+    "name": "동전",
+    "desc": "레버 값의 25% 에너지를 돌려받아요"
+   },
+   "bomb": {
+    "icon": "💣",
+    "name": "폭탄",
+    "desc": "도화선이 타요. 가득 차면 우리 기지가 펑!"
+   },
+   "skull": {
+    "icon": "💀",
+    "name": "해골",
+    "desc": "3개 이상이면 저주 — 출동 없음 + 적 정예 등장"
+   }
+  },
+  "tiers": {
+   "2": "출동!",
+   "3": "당첨!",
+   "4": "대박!",
+   "5": "잭팟!!",
+   "6": "메가 잭팟!!!"
+  },
+  "rarity": {
+   "common": "일반",
+   "rare": "희귀",
+   "epic": "영웅",
+   "legend": "전설"
+  },
+  "augs": {
+   "a01": {
+    "r": "common",
+    "icon": "🍒",
+    "name": "단골 병사",
+    "desc": "가장 싼 유닛이 더 자주 나오고 Lv+3",
+    "fx": {
+     "cheapW": 1.5,
+     "cheapLv": 3
+    }
+   },
+   "a02": {
+    "r": "rare",
+    "icon": "🎖️",
+    "name": "에이스 호출",
+    "desc": "가장 비싼 유닛이 훨씬 자주 나와요",
+    "fx": {
+     "favW": 1.7
+    }
+   },
+   "a03": {
+    "r": "rare",
+    "icon": "🃏",
+    "name": "와일드 인쇄기",
+    "desc": "와일드가 훨씬 자주 나와요",
+    "fx": {
+     "wildW": 1.8
+    }
+   },
+   "a04": {
+    "r": "epic",
+    "icon": "🐈",
+    "name": "행운 고양이",
+    "desc": "돌릴 때마다 한 칸이 와일드",
+    "fx": {
+     "catWild": 1
+    }
+   },
+   "a05": {
+    "r": "common",
+    "icon": "🧲",
+    "name": "말굽 부적",
+    "desc": "행운 +2 (비싼 유닛·와일드가 더 자주)",
+    "fx": {
+     "luck": 2
+    }
+   },
+   "a06": {
+    "r": "rare",
+    "icon": "🐇",
+    "name": "토끼 발",
+    "desc": "행운 +3, 해골이 덜 나옴",
+    "fx": {
+     "luck": 3,
+     "skullW": 0.6
+    }
+   },
+   "a07": {
+    "r": "legend",
+    "icon": "🌈",
+    "name": "무지개 행운",
+    "desc": "행운 +6, 저주가 안 걸려요",
+    "fx": {
+     "luck": 6,
+     "noCurse": true
+    },
+    "once": 1
+   },
+   "a08": {
+    "r": "rare",
+    "icon": "🧺",
+    "name": "한 지붕",
+    "desc": "가장 싼 두 유닛이 같은 그림으로 이어져요 (비싼 쪽 출동)",
+    "fx": {
+     "merge2": true
+    },
+    "once": 1
+   },
+   "a09": {
+    "r": "rare",
+    "icon": "👯",
+    "name": "쌍둥이",
+    "desc": "2개 맞춤 출동 +1마리",
+    "fx": {
+     "pairBonus": 1
+    }
+   },
+   "a10": {
+    "r": "common",
+    "icon": "4️⃣",
+    "name": "네 잎 보너스",
+    "desc": "4개 이상 맞출 때마다 에너지 +80",
+    "fx": {
+     "fourE": 80
+    }
+   },
+   "a11": {
+    "r": "rare",
+    "icon": "🖐️",
+    "name": "다섯 손가락",
+    "desc": "5개 맞춤 출동 2배",
+    "fx": {
+     "fiveMul": 2
+    }
+   },
+   "a12": {
+    "r": "epic",
+    "icon": "🔗",
+    "name": "연쇄",
+    "desc": "연달아 2개+ 맞출 때마다 출동 유닛 공격 +8% (꽝이면 처음부터)",
+    "fx": {
+     "chain": true
+    },
+    "once": 1
+   },
+   "a13": {
+    "r": "rare",
+    "icon": "🎆",
+    "name": "콤보 장인",
+    "desc": "한 번에 두 무리 이상 출동하면 에너지 +60",
+    "fx": {
+     "combo": true
+    },
+    "once": 1
+   },
+   "a14": {
+    "r": "legend",
+    "icon": "💰",
+    "name": "잭팟",
+    "desc": "5개 맞춤이면 적 앞줄에 운석 3발 + 아군 전체 거대화",
+    "fx": {
+     "jackpot": true
+    },
+    "once": 1
+   },
+   "a15": {
+    "r": "legend",
+    "icon": "👑",
+    "name": "수집왕",
+    "desc": "가진 증강 하나마다 내 유닛 체력 +2%",
+    "fx": {
+     "collector": true
+    },
+    "once": 1
+   },
+   "a16": {
+    "r": "epic",
+    "icon": "🎯",
+    "name": "열 번째 레버",
+    "desc": "10번째 돌리기마다 출동 3배",
+    "fx": {
+     "tenth": true
+    },
+    "once": 1
+   },
+   "a17": {
+    "r": "common",
+    "icon": "🏦",
+    "name": "저축 통장",
+    "desc": "에너지 최대 +250",
+    "fx": {
+     "eMax": 250
+    }
+   },
+   "a18": {
+    "r": "epic",
+    "icon": "📈",
+    "name": "복리",
+    "desc": "10초마다 가진 에너지 +4%",
+    "fx": {
+     "interest": 0.04
+    }
+   },
+   "a19": {
+    "r": "common",
+    "icon": "🩹",
+    "name": "꽝 보험",
+    "desc": "꽝(1마리)이면 레버 값 40% 돌려받기",
+    "fx": {
+     "missRef": 0.4
+    }
+   },
+   "a20": {
+    "r": "common",
+    "icon": "🪙",
+    "name": "주운 동전",
+    "desc": "동전이 더 자주, 동전 하나에 +10% 더",
+    "fx": {
+     "coinW": 1.7,
+     "coinRefAdd": 0.1
+    }
+   },
+   "a21": {
+    "r": "common",
+    "icon": "🏷️",
+    "name": "할인 쿠폰",
+    "desc": "레버 값 -12%",
+    "fx": {
+     "costMul": 0.88
+    }
+   },
+   "a22": {
+    "r": "rare",
+    "icon": "⚡",
+    "name": "발전기",
+    "desc": "에너지 생산 +18%",
+    "fx": {
+     "eRate": 1.18
+    }
+   },
+   "a23": {
+    "r": "epic",
+    "icon": "💀",
+    "name": "해골 수집가",
+    "desc": "해골 하나 나올 때마다 에너지 +40",
+    "fx": {
+     "skullE": 40
+    },
+    "ai": 1
+   },
+   "a24": {
+    "r": "common",
+    "icon": "🦴",
+    "name": "사냥꾼",
+    "desc": "적 처치 에너지 +35%",
+    "fx": {
+     "killMul": 1.35
+    }
+   },
+   "a25": {
+    "r": "common",
+    "icon": "🧯",
+    "name": "폭탄 해체반",
+    "desc": "도화선 +3칸",
+    "fx": {
+     "fuse": 3
+    }
+   },
+   "a26": {
+    "r": "rare",
+    "icon": "🧨",
+    "name": "폭탄 수집가",
+    "desc": "폭탄 하나마다 에너지 +30 (도화선은 그대로 탐)",
+    "fx": {
+     "bombE": 30
+    }
+   },
+   "a27": {
+    "r": "epic",
+    "icon": "🎇",
+    "name": "불꽃놀이 쇼",
+    "desc": "폭탄이 터지면 우리 기지 대신 적 앞줄에 운석 3발",
+    "fx": {
+     "fireworks": true
+    },
+    "once": 1
+   },
+   "a28": {
+    "r": "rare",
+    "icon": "🛡️",
+    "name": "안전 릴",
+    "desc": "폭탄이 절반만 나와요",
+    "fx": {
+     "bombW": 0.5
+    }
+   },
+   "a29": {
+    "r": "rare",
+    "icon": "✋",
+    "name": "빠른 손",
+    "desc": "레버 쿨타임 -35%",
+    "fx": {
+     "cdMul": 0.65
+    }
+   },
+   "a30": {
+    "r": "rare",
+    "icon": "↩️",
+    "name": "다시 한 번",
+    "desc": "30초마다 첫 꽝은 저절로 다시 돌림",
+    "fx": {
+     "retry": true
+    },
+    "once": 1
+   },
+   "a31": {
+    "r": "epic",
+    "icon": "🎰",
+    "name": "자동 레버",
+    "desc": "10초마다 공짜로 한 번 돌려요 (Lv2는 더 자주)",
+    "fx": {
+     "auto": 1
+    }
+   },
+   "a32": {
+    "r": "legend",
+    "icon": "🎞️",
+    "name": "여섯 번째 릴",
+    "desc": "릴 +1칸 (6개 맞춤 = 메가 잭팟), 레버 값 +15%",
+    "fx": {
+     "reels": 1,
+     "costMul": 1.15
+    },
+    "once": 1
+   },
+   "a33": {
+    "r": "rare",
+    "icon": "🧿",
+    "name": "퇴마 부적",
+    "desc": "60초마다 저주 1번을 막아요",
+    "fx": {
+     "ward": true
+    },
+    "once": 1,
+    "ai": 1
+   },
+   "a34": {
+    "r": "epic",
+    "icon": "🌠",
+    "name": "행운의 물결",
+    "desc": "3개+ 맞출 때마다 행운 +1 (최대 +6)",
+    "fx": {
+     "luckWave": true
+    },
+    "once": 1
+   },
+   "a35": {
+    "r": "common",
+    "icon": "🛡️",
+    "name": "강철 피부",
+    "desc": "내 유닛 체력 +15%",
+    "fx": {
+     "hpMul": 1.15
+    }
+   },
+   "a36": {
+    "r": "common",
+    "icon": "🗡️",
+    "name": "날카로운 발톱",
+    "desc": "내 유닛 공격 +15%",
+    "fx": {
+     "atkMul": 1.15
+    }
+   },
+   "a37": {
+    "r": "rare",
+    "icon": "📣",
+    "name": "전투 함성",
+    "desc": "3개+ 맞추면 우리 팀 공격 +15% (6초)",
+    "fx": {
+     "roar": true
+    },
+    "once": 1
+   },
+   "a38": {
+    "r": "rare",
+    "icon": "🏰",
+    "name": "튼튼한 기지",
+    "desc": "기지 최대 체력 +25% (그만큼 회복)",
+    "fx": {
+     "baseHp": 0.25
+    }
+   },
+   "a39": {
+    "r": "common",
+    "icon": "🎒",
+    "name": "큰 가방",
+    "desc": "아이템 칸 +2, 아이템 1개",
+    "fx": {
+     "itemSlots": 2,
+     "items": 1
+    },
+    "once": 1
+   },
+   "a40": {
+    "r": "rare",
+    "icon": "🧃",
+    "name": "아이템 상인",
+    "desc": "증강을 고를 때마다 아이템 1개",
+    "fx": {
+     "itemOnAug": true,
+     "items": 1
+    },
+    "once": 1
+   }
+  },
+  "syns": [
+   {
+    "id": "y1",
+    "req": [
+     "a03",
+     "a04"
+    ],
+    "name": "와일드 폭풍",
+    "desc": "와일드 하나마다 출동 유닛 Lv+1",
+    "fx": {
+     "wildLv": 1
+    }
+   },
+   {
+    "id": "y2",
+    "req": [
+     "a02",
+     "a11"
+    ],
+    "name": "에이스 부대",
+    "desc": "가장 비싼 유닛 3개+ 맞추면 1마리 더",
+    "fx": {
+     "aceExtra": 1
+    }
+   },
+   {
+    "id": "y3",
+    "req": [
+     "a09",
+     "a13"
+    ],
+    "name": "떼거리",
+    "desc": "2개 맞춤 출동 +1마리 더",
+    "fx": {
+     "pairBonus": 1
+    }
+   },
+   {
+    "id": "y4",
+    "req": [
+     "a25",
+     "a27"
+    ],
+    "name": "불꽃 장인",
+    "desc": "불꽃놀이 운석 2배",
+    "fx": {
+     "fireworks2": true
+    }
+   },
+   {
+    "id": "y5",
+    "req": [
+     "a17",
+     "a18"
+    ],
+    "name": "투자의 귀재",
+    "desc": "복리 2배",
+    "fx": {
+     "interest": 0.04
+    }
+   },
+   {
+    "id": "y6",
+    "req": [
+     "a01",
+     "a09"
+    ],
+    "name": "병사 왕국",
+    "desc": "가장 싼 유닛 맞춤 출동 +1",
+    "fx": {
+     "cheapExtra": 1
+    }
+   },
+   {
+    "id": "y7",
+    "req": [
+     "a12",
+     "a13"
+    ],
+    "name": "멈출 수 없어",
+    "desc": "연쇄 한 번마다 공격 +7% 더",
+    "fx": {
+     "chainStep": 0.07
+    }
+   },
+   {
+    "id": "y8",
+    "req": [
+     "a05",
+     "a06"
+    ],
+    "name": "행운 덩어리",
+    "desc": "행운 +4",
+    "fx": {
+     "luck": 4
+    }
+   },
+   {
+    "id": "y9",
+    "req": [
+     "a29",
+     "a31"
+    ],
+    "name": "쉴 틈 없는 레버",
+    "desc": "자동 레버 간격 절반",
+    "fx": {
+     "autoFast": true
+    }
+   },
+   {
+    "id": "y10",
+    "req": [
+     "a23",
+     "a33"
+    ],
+    "name": "해골 사제",
+    "desc": "저주가 걸리면 대신 에너지 +200",
+    "fx": {
+     "priest": true
+    }
+   }
+  ],
+  "items": {
+   "i1": {
+    "icon": "✖️",
+    "name": "2배 쿠폰",
+    "desc": "다음 돌리기 출동 2배"
+   },
+   "i2": {
+    "icon": "🧯",
+    "name": "폭탄 해제기",
+    "desc": "도화선을 0으로"
+   },
+   "i3": {
+    "icon": "🧪",
+    "name": "행운 물약",
+    "desc": "30초 동안 행운 +4"
+   },
+   "i4": {
+    "icon": "🎨",
+    "name": "와일드 스프레이",
+    "desc": "다음 돌리기에 와일드 3칸"
+   },
+   "i5": {
+    "icon": "🎰",
+    "name": "공짜 레버",
+    "desc": "공짜 돌리기 2번"
+   },
+   "i6": {
+    "icon": "🧹",
+    "name": "해골 빗자루",
+    "desc": "다음 5번 해골이 안 나옴"
+   },
+   "i7": {
+    "icon": "🔧",
+    "name": "기지 수리",
+    "desc": "기지 체력 15% 회복"
+   },
+   "i8": {
+    "icon": "🔋",
+    "name": "에너지 전지",
+    "desc": "에너지 +300"
+   },
+   "i9": {
+    "icon": "☄️",
+    "name": "운석 호출",
+    "desc": "적 앞줄에 운석 2발"
+   }
+  },
+  "deals": {
+   "d1": {
+    "icon": "💸",
+    "name": "급전",
+    "desc": "에너지 가득 + 공짜 레버 2번, 30초 동안 에너지 생산 -40%"
+   },
+   "d2": {
+    "icon": "📦",
+    "name": "수상한 상자",
+    "desc": "아이템 2개, 도화선 +3"
+   },
+   "d3": {
+    "icon": "🍀",
+    "name": "행운 계약",
+    "desc": "행운 영구 +2, 레버 값 +10%"
+   },
+   "d4": {
+    "icon": "🔁",
+    "name": "피의 계약",
+    "desc": "기지 체력 -12%, 영웅·전설 증강 하나 바로 고르기"
+   },
+   "d5": {
+    "icon": "☠️",
+    "name": "해골 축제",
+    "desc": "60초 동안 해골 2배, 대신 출동 유닛 Lv+4",
+    "ai": 1
+   },
+   "d6": {
+    "icon": "🎲",
+    "name": "한판 승부",
+    "desc": "반반: 에너지 가득+아이템 / 에너지 0"
+   },
+   "d7": {
+    "icon": "🛍️",
+    "name": "사장님 특가",
+    "desc": "일반·희귀 증강 하나 바로 고르기, 레버 값 +8%"
+   },
+   "d8": {
+    "icon": "🔧",
+    "name": "레버 팔기",
+    "desc": "에너지 +60%, 60초 동안 레버 쿨타임 +40%"
+   },
+   "d9": {
+    "icon": "🏚️",
+    "name": "기지 담보",
+    "desc": "기지 체력 20% 잃음, 다음 증강은 영웅·전설만"
+   },
+   "d10": {
+    "icon": "✨",
+    "name": "유닛 연마",
+    "desc": "덱의 무작위 유닛 이번 판 Lv+3"
+   },
+   "d11": {
+    "icon": "🎁",
+    "name": "아이템 꾸러미",
+    "desc": "아이템 2개, 레버 값 +6%"
+   },
+   "d12": {
+    "icon": "🕊️",
+    "name": "평화로운 시간",
+    "desc": "60초 동안 폭탄·해골 없음, 에너지 생산 -15%"
+   }
+  }
  }
 }

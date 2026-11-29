@@ -5,7 +5,7 @@
 // · 꾸미기(색·칭호)는 깬 업적으로만 고를 수 있음 → 서버가 확인
 // · 표가 아직 없거나 DB가 느려도 게임은 그대로 (조용히 건너뜀)
 // =========================
-import { achApply, achDone, achEquip, ACHS } from "./slot-data.js";
+import { achApply, achDone, achEquip, ACHS, perkBuy } from "./slot-data.js";
 
 const T = "slot_progress";
 const KEY_RE = /^(guest_[A-Za-z0-9_-]{4,74}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -73,5 +73,16 @@ export function createProgress(SA) {
     if (error) { if (!offline(error)) console.error("[slot-progress] equip", error.message); return { ok: false, error: "INTERNAL" }; }
     put({ ...row, equip: eq }); return { ok: true, equip: eq };
   }
-  return { load, cosOf, record, setEquip, isReady: up };
+  /** 영구 강화 사기 (탑 조각). 서버가 저장된 값으로만 확인. 반환: { ok, stats } */
+  async function buyPerk(key, isGuest, id) {
+    if (!validKey(key) || (isGuest ? !key.startsWith("guest_") : !isUuid(key))) return { ok: false, error: "NO_PLAYER" };
+    if (!up()) return { ok: false, error: "NOT_READY" };
+    const row = await load(key, { fresh: true }); if (!row || row.failed) return { ok: false, error: "BUSY" };
+    const res = perkBuy(row.stats, id); if (!res.ok) return res;
+    const { data, error } = await SA.from(T).update({ stats: res.stats, updated_at: new Date().toISOString() }).eq("player_key", key).select("player_key");
+    if (error) { if (!offline(error)) console.error("[slot-progress] perk", error.message); return { ok: false, error: "INTERNAL" }; }
+    if (!data?.length) return { ok: false, error: "NO_COINS" }; // 아직 기록이 없음 = 조각 0
+    put({ ...row, stats: res.stats }); return { ok: true, stats: res.stats };
+  }
+  return { load, cosOf, record, setEquip, buyPerk, isReady: up };
 }

@@ -25,10 +25,16 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // 에너지 업그레이드 표 (레벨 1~8)
 export function energyStats(lv) {
   lv = clamp(lv | 0, 1, 8);
-  return { rate: 16 + 7 * (lv - 1), max: 400 + 220 * (lv - 1), upCost: lv >= 8 ? null : 60 * lv + 20 * (lv - 1) * (lv - 1) };
+  return { rate: 24 + 10 * (lv - 1), max: 500 + 260 * (lv - 1), upCost: lv >= 8 ? null : 60 * lv + 20 * (lv - 1) * (lv - 1) };
 }
-// 유닛 레벨 배율 (1~30)
-export function levelMul(lv) { return 1 + 0.12 * (clamp(lv | 0, 1, 30) - 1); }
+// 유닛 레벨 배율 (1~30, 슬롯 강화 보너스로 최대 40)
+export function levelMul(lv) { return 1 + 0.12 * (clamp(lv | 0, 1, 40) - 1); }
+function hashStr(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+// 슬롯: 같은 그림 개수 → 출동 수·등급·레벨 보너스
+export const SLOT_TIER = [null, null, null, "강화", "희귀", "전설", "전설"];
+export const SLOT_LV = [0, 0, 2, 5, 8, 11, 13];
+// 증강 효과 합치는 법
+const AUG_MUL = new Set(["wildW", "coinW", "favW", "cheapW", "costMul", "cdMul", "eRate", "killMul", "hpMul", "atkMul", "bombW", "skullW"]);
 
 export class DuoWarsGame {
   /**
@@ -55,7 +61,7 @@ export class DuoWarsGame {
     this.teamEnergyMul = new Map();
     this.speedMul = 1;
     this.triggers = {};
-    this.stats = { kills: {}, dmg: {}, summons: {}, donorSpawns: 0 };
+    this.stats = { kills: {}, dmg: {}, summons: {}, donorSpawns: 0, spins: {}, jackpots: {} };
     this.unitCapPerPlayer = this.mode === "ffa" ? 20 : 25;
     this.aiCap = 70;
     const D = data;
@@ -65,6 +71,7 @@ export class DuoWarsGame {
     this._buildField();
     for (const p of cfg.players || []) this._addPlayer(p);
     this._balanceTeams();
+    this._slotInit();
     this.wave = { idx: 0, timers: [], boss: [], fired: new Set() };
     if (this.hasAI) this._initWaves();
   }
@@ -166,10 +173,367 @@ export class DuoWarsGame {
     if (s.upCost == null) return { ok: false, error: "MAX" };
     if (pl.energy + 1e-6 < s.upCost) return { ok: false, error: "NO_ENERGY" };
     pl.energy -= s.upCost; pl.eLv++;
-    const n = energyStats(pl.eLv); pl.eMax = n.max; pl.eRate = n.rate;
+    const n = energyStats(pl.eLv); pl.eMax = n.max + (pl.mods?.eMax || 0); pl.eRate = n.rate;
     this.events.push({ k: "up", p: pid, lv: pl.eLv });
     return { ok: true, lv: pl.eLv };
   }
+  // =========================================================
+  // 운빨 슬롯 (증강 슬롯 타워에서 합쳐 옴)
+  // · 레버를 당기면 릴에 덱 유닛 그림이 나옴 → 같은 그림끼리 출동 (3·4·5개면 강화·희귀·전설)
+  // · 와일드·동전·폭탄(도화선)·해골(저주) · 증강 40·시너지 10·아이템 9·방송 거래 12
+  // =========================================================
+  _slotInit() {
+    const SL = this.data.slot; this.SL = SL;
+    const sid = this.stage.id;
+    this.skullBase = this.hasAI && sid >= SL.skullFrom ? SL.w.skull * (this.diff.skull || 1) * (1 + 0.07 * (sid - SL.skullFrom)) : 0;
+    this.bombBase = sid >= SL.bombFrom || !this.hasAI ? SL.w.bomb : 0;
+    for (const p of this.players.values()) this._slotSetup(p);
+  }
+  _slotSetup(pl) {
+    const SL = this.SL, U = this.data.units;
+    Object.assign(pl, { mods: {}, augs: [], augLv: {}, syns: [], offer: null, offerKind: null, reroll: 0, augIdx: 0, deal: null, dealIdx: 0, dealT: 0, items: [], timed: [],
+      reel: null, spinT: 0, spins: 0, free: 0, autoT: 0, fuse: 0, chain: 0, luckWave: 0, wardT: 0, retryT: 0, nextMul: 1, nextWild: 0, noSkullN: 0, forceRare: false, unitLv: {}, best: 0, slotVer: 1 });
+    pl.srng = mulberry32((((this.cfg.seed >>> 0) ^ hashStr(pl.id)) >>> 0) || 7);
+    const deck = pl.deck, costs = deck.map((u) => U[u].cost);
+    const maxC = Math.max(...costs), minC = Math.min(...costs);
+    pl.ace = deck[costs.indexOf(maxC)]; pl.cheap = deck[costs.indexOf(minC)];
+    pl.cheap2 = deck.slice().sort((a, b) => U[a].cost - U[b].cost).slice(0, 2);
+    const w = costs.map((c) => Math.pow(SL.refCost / c, SL.costExp)), tot = w.reduce((a, b) => a + b, 0);
+    pl.symW = w.map((x) => (x / tot) * SL.unitTotal);
+    pl.symHi = costs.map((c) => c >= (maxC + minC) / 2);
+    // 레버 기본 값 = 기본 상태 기대 출동 가치 / 목표 비율 (고정 씨앗 → 서버·화면 같은 값)
+    const r = mulberry32(99991); let sum = 0; const N = 500;
+    for (let i = 0; i < N; i++) sum += this._slotValue(pl, this._slotEval(pl, this._slotRoll(pl, r, true), true), true);
+    pl.baseCost = Math.max(SL.minCost, Math.round(sum / N / SL.valueRatio / 5) * 5);
+    pl.energy = Math.max(pl.energy, pl.baseCost); // 첫 레버는 바로
+  }
+  timedSum(pl, k) { let v = 0; for (const t of pl.timed) if (t.k === k && t.until > this.time) v += t.v; return v; }
+  _addTimed(pl, k, v, dur) { pl.timed.push({ k, v, until: this.time + dur }); pl.slotVer++; }
+  luckOf(pl) { return (pl.mods.luck || 0) + Math.min(6, pl.luckWave) + this.timedSum(pl, "luck"); }
+  spinCostOf(pl) { return Math.max(5, Math.round(pl.baseCost * (pl.mods.costMul || 1) * (1 + this.timedSum(pl, "costAdd")))); }
+  spinCdOf(pl) { return this.SL.cd * (pl.mods.cdMul || 1) * (1 + this.timedSum(pl, "cdAdd")); }
+  _slotWeights(pl, sim) {
+    const SL = this.SL, m = sim ? {} : pl.mods, luck = sim ? 0 : this.luckOf(pl);
+    const syms = [], w = [];
+    for (let i = 0; i < pl.deck.length; i++) {
+      const u = pl.deck[i]; let x = pl.symW[i];
+      if (pl.deck.length > 1) { if (u === pl.ace) x *= m.favW || 1; if (u === pl.cheap) x *= m.cheapW || 1; }
+      if (pl.symHi[i]) x *= 1 + 0.09 * luck;
+      syms.push(u); w.push(x);
+    }
+    syms.push("wild"); w.push(SL.w.wild * (m.wildW || 1) * (1 + 0.09 * luck));
+    syms.push("coin"); w.push(SL.w.coin * (m.coinW || 1));
+    if (!sim) {
+      const peace = this.timedSum(pl, "peace") > 0;
+      const bw = peace ? 0 : this.bombBase * (m.bombW || 1);
+      if (bw > 0) { syms.push("bomb"); w.push(bw); }
+      const sk = peace || pl.noSkullN > 0 ? 0 : this.skullBase * (m.skullW || 1) * (1 + this.timedSum(pl, "skullFest"));
+      if (sk > 0) { syms.push("skull"); w.push(sk); }
+    }
+    return [syms, w];
+  }
+  _slotRoll(pl, rng, sim) {
+    const [syms, w] = this._slotWeights(pl, sim);
+    let tot = 0; for (const x of w) tot += x;
+    const n = this.SL.reels + (sim ? 0 : pl.mods.reels || 0);
+    const out = [];
+    for (let i = 0; i < n; i++) { let r = rng() * tot, j = 0; while (j < w.length - 1 && (r -= w[j]) > 0) j++; out.push(syms[j]); }
+    if (!sim) {
+      const wild = Math.min(n, (pl.mods.catWild || 0) + pl.nextWild); pl.nextWild = 0;
+      for (let i = 0; i < wild; i++) { let idx = Math.floor(rng() * n), tries = 0; while (out[idx] === "wild" && tries++ < n) idx = (idx + 1) % n; out[idx] = "wild"; }
+      if (pl.noSkullN > 0) pl.noSkullN--;
+    }
+    return out;
+  }
+  _slotEval(pl, res, sim) {
+    const m = sim ? {} : pl.mods, U = this.data.units;
+    const cnt = new Map(); let wild = 0, coin = 0, skull = 0, bomb = 0;
+    for (const s of res) { if (s === "wild") wild++; else if (s === "coin") coin++; else if (s === "skull") skull++; else if (s === "bomb") bomb++; else cnt.set(s, (cnt.get(s) || 0) + 1); }
+    // 한 지붕: 가장 싼 두 유닛은 서로 같은 그림 (비싼 쪽으로 출동)
+    if (m.merge2 && pl.cheap2.length === 2) { const [a, b] = pl.cheap2; const ca = cnt.get(a) || 0, cb = cnt.get(b) || 0; if (ca && cb) { const hi = U[a].cost >= U[b].cost ? a : b; cnt.delete(a); cnt.delete(b); cnt.set(hi, ca + cb); } }
+    const groups = [...cnt].map(([u, k]) => ({ u, k }));
+    groups.sort((a, b) => b.k - a.k || U[b.u].cost - U[a.u].cost);
+    if (wild) { if (groups.length) groups[0].k += wild; else groups.push({ u: pl.ace, k: wild }); }
+    const out = groups.filter((g, i) => i === 0 || g.k >= 2);
+    return { groups: out, wild, coin, skull, bomb, curse: skull >= 3, best: out.length ? out[0].k : 0 };
+  }
+  _slotCount(pl, g, sim) {
+    const m = sim ? {} : pl.mods; let n;
+    if (g.k <= 2) n = 1 + (g.k === 2 ? m.pairBonus || 0 : 0); else n = g.k - 1;
+    if (g.k >= 5) n *= m.fiveMul || 1;
+    if (g.k >= 3 && g.u === pl.ace && m.aceExtra) n += m.aceExtra;
+    if (g.k >= 2 && g.u === pl.cheap && m.cheapExtra) n += m.cheapExtra;
+    return n;
+  }
+  _slotValue(pl, ev, sim) {
+    if (ev.curse) return 0;
+    let v = 0;
+    for (const g of ev.groups) v += this._slotCount(pl, g, sim) * this.data.units[g.u].cost * (1 + 0.085 * SLOT_LV[Math.min(6, g.k)]);
+    return v;
+  }
+  _myBase(pl) { return this.mode === "ffa" ? this.bases[pl.team] : this.baseOf(pl.team); }
+  _foeTeam(pl) { return this.mode === "team" ? (pl.team === 0 ? 1 : 0) : 1; }
+  // 적 맨 앞줄 x (내 기지에서 가장 가까운 적)
+  _enemyFrontX(pl) {
+    const b = this._myBase(pl); if (!b || !this.lane) return null;
+    let best = null, bd = 1e9;
+    for (const u of this.units) if (u.alive && u.team !== pl.team) { const d = Math.abs(u.x - b.x); if (d < bd) { bd = d; best = u.x; } }
+    if (best == null) { const eb = this.bases.find((x) => x.team !== pl.team && x.alive); best = eb ? eb.x : null; }
+    return best;
+  }
+  _strikeFront(pl, n, dmg) {
+    if (!this.lane) { // 개인전: 노리는 기지에 피해
+      const t = pl.target ?? this._defaultTarget(pl.team); const eb = t != null ? this.bases[t] : null;
+      if (eb && eb.alive) this._hitBase(eb, dmg * n * 0.6, null);
+      return;
+    }
+    const x = this._enemyFrontX(pl); if (x == null) return;
+    const dir = this._myBase(pl)?.side === "right" ? -1 : 1;
+    for (let i = 0; i < n; i++) this.meteor(x + dir * i * 60, dmg, 90, this._foeTeam(pl));
+  }
+  _spawnMine(pl, uid, b, lvB, tier, scale, atkAdd) {
+    const m = pl.mods;
+    const baseLv = this.cfg.levelFlat ? (this.cfg.flatLevel || 10) : clamp(pl.levels[uid] || 1, 1, 30);
+    const hpMul = (m.hpMul || 1) * (1 + (m.collector ? 0.02 * pl.augs.length : 0));
+    return this._spawn(uid, pl.team, { owner: pl.id, lv: clamp(baseLv + lvB, 1, 40), base: b, isAlly: true, tier, scale, hpMul, atkMul: (m.atkMul || 1) * (1 + atkAdd) });
+  }
+  /** 레버 당기기 */
+  spin(pid) {
+    const pl = this.players.get(pid);
+    if (!pl || !pl.alive || this.over || !pl.mods) return { ok: false, error: "NO_PLAYER" };
+    if (pl.spinT > this.time + 1e-6) return { ok: false, error: "COOLDOWN" };
+    if (pl.live >= this.unitCapPerPlayer) return { ok: false, error: "UNIT_CAP" };
+    const free = pl.free > 0;
+    const cost = free ? 0 : this.spinCostOf(pl);
+    if (pl.energy + 1e-6 < cost) return { ok: false, error: "NO_ENERGY" };
+    pl.energy -= cost; if (free) pl.free--;
+    pl.spinT = this.time + this.spinCdOf(pl);
+    return this._doSpin(pl, cost, free ? "free" : "");
+  }
+  _doSpin(pl, cost, kind, isRetry) {
+    const SL = this.SL, m = pl.mods;
+    const res = this._slotRoll(pl, pl.srng);
+    const ev = this._slotEval(pl, res);
+    pl.spins++; this.stats.spins[pl.id] = (this.stats.spins[pl.id] || 0) + 1;
+    // 다시 한 번: 꽝(1마리)이면 30초마다 한 번 저절로 다시
+    if (m.retry && ev.best <= 1 && !ev.curse && this.time >= pl.retryT && !isRetry) {
+      pl.retryT = this.time + 30;
+      this.events.push({ k: "spin", p: pl.id, r: res, b: ev.best, retry: 1 });
+      const o2 = this._doSpin(pl, cost, "retry", true); o2.first = res; return o2;
+    }
+    const out = { ok: true, r: res, g: [], best: ev.best, kind };
+    const addE = (v) => { pl.energy = clamp(pl.energy + v, 0, pl.eMax); };
+    if (ev.coin) { const ref = Math.round(pl.baseCost * (SL.coinRef + (m.coinRefAdd || 0)) * ev.coin); addE(ref); out.coinE = ref; }
+    if (ev.skull && m.skullE) addE(m.skullE * ev.skull);
+    if (ev.bomb) {
+      if (m.bombE) addE(m.bombE * ev.bomb);
+      pl.fuse += ev.bomb;
+      if (pl.fuse >= this.fuseMaxOf(pl)) { pl.fuse = 0; out.boom = 1; this._slotBoom(pl); }
+    }
+    let curse = ev.curse;
+    if (curse && m.noCurse) { curse = false; out.saved = "rainbow"; }
+    if (curse && m.ward && this.time >= pl.wardT) { curse = false; pl.wardT = this.time + 60; out.saved = "ward"; }
+    if (curse) {
+      out.curse = 1; pl.chain = 0;
+      if (m.priest) addE(200);
+      else if (this.hasAI) {
+        const ids = (this.stage.waves || []).map((w) => w.unit);
+        for (let i = 0; i < SL.curseElites && ids.length; i++) this._aiSpawn(ids[Math.floor(pl.srng() * ids.length)], this._eliteOpts(1));
+      }
+      this.events.push({ k: "curse", p: pl.id });
+    } else {
+      const b = this._myBase(pl);
+      let mul = pl.nextMul; pl.nextMul = 1;
+      if (m.tenth && pl.spins % 10 === 0) { mul *= 3; out.tenth = 1; }
+      if (ev.best >= 2) pl.chain++; else pl.chain = 0;
+      const atkAdd = m.chain ? Math.min(0.6, pl.chain * (0.08 + (m.chainStep || 0))) : 0;
+      let spawned = 0, refund = 0;
+      const lvAll = this.timedSum(pl, "lvAdd") + (m.wildLv ? ev.wild * m.wildLv : 0);
+      for (const g of ev.groups) {
+        const n = this._slotCount(pl, g) * mul, k = Math.min(6, g.k);
+        const lvB = SLOT_LV[k] + (pl.unitLv[g.u] || 0) + (g.u === pl.cheap ? m.cheapLv || 0 : 0) + lvAll;
+        for (let i = 0; i < n; i++) {
+          if (pl.live >= this.unitCapPerPlayer + 6 || !b || !b.alive) { refund += Math.round(this.data.units[g.u].cost * 0.5); continue; }
+          this._spawnMine(pl, g.u, b, lvB, SLOT_TIER[k], k >= 5 ? 1.25 : k >= 4 ? 1.1 : 1, atkAdd); spawned++;
+        }
+        out.g.push([g.u, g.k, n]);
+      }
+      if (refund) addE(refund);
+      this.stats.summons[pl.id] = (this.stats.summons[pl.id] || 0) + spawned;
+      const best = ev.best;
+      if (best >= 3 && m.roar) this.addTeamBuff(pl.team, "atk", 1.15, 6, "roar");
+      if (best >= 3 && m.luckWave) pl.luckWave = Math.min(6, pl.luckWave + 1);
+      if (best >= 4) { this.addTeamBuff(pl.team, "atk", 1.12, 8, "jack4"); if (m.fourE) addE(m.fourE); if (pl.srng() < 0.3) this._giveItem(pl); }
+      if (best >= 5) {
+        this.stats.jackpots[pl.id] = (this.stats.jackpots[pl.id] || 0) + 1;
+        this.addTeamBuff(pl.team, "atk", 1.25, 10, "jack5"); this.addTeamBuff(pl.team, "spd", 1.15, 10, "jack5s");
+        this._giveItem(pl);
+        if (m.jackpot) { this._strikeFront(pl, 3, 420); this.giantTeam(pl.team, 1.25, 6); }
+      }
+      if (ev.groups.length >= 2 && m.combo) addE(60);
+      if (best <= 1 && m.missRef && cost) addE(Math.round(cost * m.missRef));
+      if (best > pl.best) pl.best = best;
+    }
+    pl.reel = res; pl.slotVer++;
+    out.fuse = pl.fuse;
+    this.events.push({ k: "spin", p: pl.id, r: res, b: out.curse ? -1 : ev.best, u: ev.groups[0]?.u || null, boom: out.boom || 0, kind });
+    return out;
+  }
+  fuseMaxOf(pl) { return this.SL.fuseMax + (pl.mods.fuse || 0); }
+  _slotBoom(pl) {
+    const m = pl.mods;
+    if (m.fireworks) this._strikeFront(pl, m.fireworks2 ? 6 : 3, 300);
+    else { const b = this._myBase(pl); if (b && b.alive) this._hitBase(b, b.maxHp * this.SL.boomBase, null); }
+    this.events.push({ k: "boom", p: pl.id, fw: m.fireworks ? 1 : 0 });
+  }
+  _slotStepPlayer(p) {
+    if (!p.mods || !p.alive || p.left) return;
+    const SL = this.SL, m = p.mods;
+    if (!p.offer && p.augIdx < SL.augAt.length && this.time >= SL.augAt[p.augIdx] && p.augs.length < SL.maxAugs) this._offerAugs(p, { kind: "aug", high: p.forceRare });
+    if (!p.deal && p.dealIdx < SL.dealAt.length && this.time >= SL.dealAt[p.dealIdx]) this._offerDeal(p);
+    if (p.deal && this.time >= p.dealT) { p.deal = null; p.slotVer++; }
+    if (m.interest && this.tick % (TICK_HZ * 10) === 0) p.energy = Math.min(p.eMax, p.energy * (1 + m.interest));
+    const er = this.timedSum(p, "eRate"); if (er) p.energy = clamp(p.energy + p.eRate * DT * er, 0, p.eMax);
+    if (m.auto) {
+      p.autoT += DT;
+      const iv = SL.autoEvery / Math.pow(m.auto, 0.6) / (m.autoFast ? 2 : 1);
+      if (p.autoT >= iv && p.live < this.unitCapPerPlayer) { p.autoT = 0; this._doSpin(p, 0, "auto"); }
+    }
+    if (p.timed.length && this.tick % TICK_HZ === 0) { const n0 = p.timed.length; p.timed = p.timed.filter((t) => t.until > this.time); if (p.timed.length !== n0) p.slotVer++; }
+  }
+  // ---- 증강 ----
+  _offerAugs(p, o = {}) {
+    const A = this.SL.augs, t = this.time;
+    const rw = { common: Math.max(12, 60 - t / 7), rare: 32, epic: 8 + t / 25, legend: 2 + t / 70 };
+    if (o.high) { rw.common = 0; rw.rare = 0; p.forceRare = false; }
+    if (o.low) { rw.epic = 0; rw.legend = 0; }
+    const pool = Object.keys(A).filter((id) => {
+      const a = A[id];
+      if (p.augs.includes(id) && (a.once || (p.augLv[id] || 1) >= 2)) return false;
+      if (a.ai && !this.hasAI) return false;
+      return rw[a.r] > 0;
+    });
+    const pick = [];
+    for (let k = 0; k < 3 && pool.length; k++) {
+      let tot = 0; for (const id of pool) tot += rw[A[id].r];
+      let r = p.srng() * tot, j = 0; while (j < pool.length - 1 && (r -= rw[A[pool[j]].r]) > 0) j++;
+      pick.push(pool.splice(j, 1)[0]);
+    }
+    if (!pick.length) { if (o.kind === "aug") p.augIdx++; return; }
+    p.offer = pick; p.offerKind = o.kind || "aug"; p.offerHigh = !!o.high; p.offerLow = !!o.low; p.slotVer++;
+    this.events.push({ k: "augOffer", p: p.id });
+  }
+  pickAug(pid, i) {
+    const p = this.players.get(pid);
+    if (!p || !p.offer || this.over) return { ok: false, error: "NO_OFFER" };
+    const id = p.offer[i | 0]; if (!id) return { ok: false, error: "BAD" };
+    const kind = p.offerKind; p.offer = null; p.reroll = 0;
+    if (kind === "aug") p.augIdx++;
+    this._applyAug(p, id);
+    if (p.mods.itemOnAug) this._giveItem(p);
+    return { ok: true, id, lv: p.augLv[id] };
+  }
+  rerollCostOf(p) { return Math.round(this.SL.rerollCost * (1 + p.reroll)); }
+  rerollAug(pid) {
+    const p = this.players.get(pid);
+    if (!p || !p.offer || this.over) return { ok: false, error: "NO_OFFER" };
+    const c = this.rerollCostOf(p);
+    if (p.energy + 1e-6 < c) return { ok: false, error: "NO_ENERGY" };
+    p.energy -= c; p.reroll++;
+    const o = { kind: p.offerKind, high: p.offerHigh, low: p.offerLow }; p.offer = null;
+    this._offerAugs(p, o);
+    return { ok: true };
+  }
+  _applyAug(p, id) {
+    const a = this.SL.augs[id];
+    if (p.augs.includes(id)) p.augLv[id] = (p.augLv[id] || 1) + 1; else { p.augs.push(id); p.augLv[id] = 1; }
+    this._applyFx(p, a.fx);
+    for (const y of this.SL.syns) if (!p.syns.includes(y.id) && y.req.every((r) => p.augs.includes(r))) { p.syns.push(y.id); this._applyFx(p, y.fx); this.events.push({ k: "syn", p: p.id, id: y.id }); }
+    this.events.push({ k: "aug", p: p.id, id, lv: p.augLv[id] });
+    p.slotVer++;
+  }
+  _applyFx(p, fx) {
+    const m = p.mods;
+    for (const [k, v] of Object.entries(fx || {})) {
+      if (k === "baseHp") { const b = this._myBase(p); if (b && b.alive) { const add = Math.round(b.maxHp * v); b.maxHp += add; b.hp = Math.min(b.maxHp, b.hp + add); this.events.push({ k: "baseHeal", b: b.team }); } }
+      else if (k === "eMax") { m.eMax = (m.eMax || 0) + v; p.eMax += v; }
+      else if (k === "items") { for (let i = 0; i < v; i++) this._giveItem(p); }
+      else if (AUG_MUL.has(k)) m[k] = (m[k] || 1) * v;
+      else if (typeof v === "number") m[k] = (m[k] || 0) + v;
+      else m[k] = v;
+    }
+  }
+  // ---- 아이템 ----
+  itemSlotsOf(p) { return this.SL.maxItems + (p.mods.itemSlots || 0); }
+  _giveItem(p, id) {
+    if (p.items.length >= this.itemSlotsOf(p)) return null;
+    const ids = Object.keys(this.SL.items);
+    id = id || ids[Math.floor(p.srng() * ids.length)];
+    p.items.push(id); p.slotVer++;
+    this.events.push({ k: "item", p: p.id, id });
+    return id;
+  }
+  useItem(pid, idx) {
+    const p = this.players.get(pid);
+    if (!p || !p.alive || this.over || !p.items) return { ok: false, error: "NO_PLAYER" };
+    const id = p.items[idx | 0]; if (!id) return { ok: false, error: "BAD" };
+    p.items.splice(idx | 0, 1);
+    const b = this._myBase(p);
+    switch (id) {
+      case "i1": p.nextMul = 2; break;
+      case "i2": p.fuse = 0; break;
+      case "i3": this._addTimed(p, "luck", 4, 30); break;
+      case "i4": p.nextWild += 3; break;
+      case "i5": p.free += 2; break;
+      case "i6": p.noSkullN = 5; break;
+      case "i7": if (b && b.alive) { b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.15); this.events.push({ k: "baseHeal", b: b.team }); } break;
+      case "i8": p.energy = Math.min(p.eMax, p.energy + 300); break;
+      case "i9": this._strikeFront(p, 2, 380); break;
+    }
+    p.slotVer++;
+    this.events.push({ k: "useItem", p: p.id, id });
+    return { ok: true, id };
+  }
+  // ---- 방송 거래 ----
+  _offerDeal(p) {
+    const D = this.SL.deals;
+    const ids = Object.keys(D).filter((id) => !(D[id].ai && !this.hasAI));
+    const a = ids.splice(Math.floor(p.srng() * ids.length), 1)[0], b = ids[Math.floor(p.srng() * ids.length)];
+    p.deal = [a, b]; p.dealIdx++; p.dealT = this.time + this.SL.dealSec; p.slotVer++;
+    this.events.push({ k: "dealOffer", p: p.id });
+  }
+  takeDeal(pid, i) {
+    const p = this.players.get(pid);
+    if (!p || !p.deal || this.over) return { ok: false, error: "NO_DEAL" };
+    i = i | 0;
+    const id = i >= 0 ? p.deal[i] : null; p.deal = null; p.slotVer++;
+    if (!id) return { ok: true, id: null };
+    const b = this._myBase(p); let note = null;
+    switch (id) {
+      case "d1": p.energy = p.eMax; p.free += 2; this._addTimed(p, "eRate", -0.4, 30); break;
+      case "d2": this._giveItem(p); this._giveItem(p); p.fuse += 3; if (p.fuse >= this.fuseMaxOf(p)) { p.fuse = 0; this._slotBoom(p); } break;
+      case "d3": p.mods.luck = (p.mods.luck || 0) + 2; p.mods.costMul = (p.mods.costMul || 1) * 1.1; break;
+      case "d4": if (b && b.alive) this._hitBase(b, b.maxHp * 0.12, null); p.offer = null; this._offerAugs(p, { kind: "extra", high: true }); break;
+      case "d5": this._addTimed(p, "skullFest", 1, 60); this._addTimed(p, "lvAdd", 4, 60); break;
+      case "d6": if (p.srng() < 0.5) { p.energy = p.eMax; this._giveItem(p); note = "win"; } else { p.energy = 0; note = "lose"; } break;
+      case "d7": p.mods.costMul = (p.mods.costMul || 1) * 1.08; p.offer = null; this._offerAugs(p, { kind: "extra", low: true }); break;
+      case "d8": p.energy = Math.min(p.eMax, p.energy + p.eMax * 0.6); this._addTimed(p, "cdAdd", 0.4, 60); break;
+      case "d9": if (b && b.alive) this._hitBase(b, b.hp * 0.2, null); p.forceRare = true; break;
+      case "d10": { const u = p.deck[Math.floor(p.srng() * p.deck.length)]; p.unitLv[u] = (p.unitLv[u] || 0) + 3; note = u; break; }
+      case "d11": this._giveItem(p); this._giveItem(p); p.mods.costMul = (p.mods.costMul || 1) * 1.06; break;
+      case "d12": this._addTimed(p, "peace", 1, 60); this._addTimed(p, "eRate", -0.15, 60); break;
+    }
+    this.events.push({ k: "deal", p: p.id, id, note });
+    return { ok: true, id, note };
+  }
+  /** 화면·서버 전송용 내 슬롯 상태 (작게) */
+  slotState(p) {
+    return { c: this.spinCostOf(p), cd: +this.spinCdOf(p).toFixed(2), f: p.free, fu: p.fuse, fm: this.fuseMaxOf(p), lk: this.luckOf(p), ch: p.chain,
+      a: p.augs.map((id) => (p.augLv[id] > 1 ? id + ":" + p.augLv[id] : id)), y: p.syns, o: p.offer, ok: p.offerKind, rr: p.offer ? this.rerollCostOf(p) : 0,
+      dl: p.deal, dt: p.deal ? Math.max(0, Math.round(p.dealT - this.time)) : 0, it: p.items, is: this.itemSlotsOf(p), r: p.reel,
+      tm: p.timed.filter((t) => t.until > this.time).map((t) => [t.k, t.v, Math.round(t.until - this.time)]) };
+  }
+  _eliteOpts(rm) { return { hpMul: 2.6 * (rm || 1), atkMul: 1.5, scale: 1.22, tier: "희귀" }; }
   setTarget(pid, team) {
     const pl = this.players.get(pid);
     if (!pl || this.mode !== "ffa" || !pl.alive) return { ok: false };
@@ -297,7 +661,8 @@ export class DuoWarsGame {
     // 에너지
     for (const p of this.players.values()) {
       if (!p.alive) continue;
-      p.energy = Math.min(p.eMax, p.energy + p.eRate * DT * this.energyMulOf(p));
+      p.energy = Math.min(p.eMax, p.energy + p.eRate * DT * this.energyMulOf(p) * (p.mods?.eRate || 1));
+      this._slotStepPlayer(p);
     }
     if (this.hasAI) this._stepWaves();
     // 서든데스 (팀전·개인전 6분)
@@ -566,7 +931,7 @@ export class DuoWarsGame {
       if (kp) {
         this.stats.kills[kp.id] = (this.stats.kills[kp.id] || 0) + 1;
         const vd = this._defOf(v.def);
-        const gain = vd.reward != null ? vd.reward : Math.round((vd.cost || 60) * 0.15);
+        const gain = (vd.reward != null ? vd.reward : Math.round((vd.cost || 60) * 0.15)) * (kp.mods?.killMul || 1);
         kp.energy = Math.min(kp.eMax, kp.energy + gain);
       } else if (this.hasAI && src.team === 0) {
         // 후원 아군 등 주인 없는 유닛이 잡아도 아군 전원 소량 보상
@@ -653,7 +1018,9 @@ export class DuoWarsGame {
   _initWaves() {
     const np = Math.max(1, [...this.players.values()].filter((p) => p.team === 0).length);
     const coop = this.mode === "coop" ? 1 + 0.45 * (np - 1) : 1;
-    this.enemyScale = { hp: this.diff.hp * coop, atk: this.diff.atk };
+    // 스테이지가 오를수록 적도 강해짐 (유닛 레벨 성장보다 조금 빠르게)
+    const sg = Math.max(0, (this.stage.id || 1) - 1);
+    this.enemyScale = { hp: this.diff.hp * coop * (1 + 0.13 * sg), atk: this.diff.atk * (1 + 0.1 * sg) };
     this.spawnRate = this.diff.rate * (this.mode === "coop" ? 1 + 0.3 * (np - 1) : 1) * (this.cfg.aiScale || 1);
     const W = this.stage.waves || [];
     this.wave.timers = W.map((w) => ({ w, next: w.at, left: w.count == null ? Infinity : Math.ceil(w.count * (w.scaleCount === false ? 1 : this.spawnRate)) }));
@@ -667,20 +1034,21 @@ export class DuoWarsGame {
   _stepWaves() {
     const t = this.time;
     // 시간이 지날수록 점점 강해짐 (전투가 끝없이 늘어지지 않게)
-    const ramp = 1 + Math.max(0, t - 90) / 150;
+    const ramp = 1 + Math.max(0, t - (this.diff.rampAt || 75)) / (this.diff.rampLen || 130);
     for (const T of this.wave.timers) {
       const w = T.w;
       if (T.left <= 0 || t < T.next) continue;
       if (w.until && t > w.until) { T.left = 0; continue; }
       const n = w.batch || 1;
-      for (let i = 0; i < n; i++) this._aiSpawn(w.unit, ramp > 1.01 ? { hpMul: Math.min(2.2, ramp) } : undefined);
+      const rm = Math.min(this.diff.rampCap || 2.6, ramp);
+      for (let i = 0; i < n; i++) this._aiSpawn(w.unit, w.elite ? this._eliteOpts(rm) : rm > 1.01 ? { hpMul: rm } : undefined);
       T.left -= 1;
       T.next = t + (w.every || 5) / Math.min(2.5, this.spawnRate * (w.ramp === false ? 1 : Math.sqrt(ramp)));
     }
     for (const B of this.wave.boss) {
       if (B.done) continue;
       if (!B.warned && t >= B.at - 3) { B.warned = true; this.events.push({ k: "warn", def: B.id, in: 3 }); }
-      if (t >= B.at) { B.done = true; this._aiSpawn(B.id); }
+      if (t >= B.at) { B.done = true; this._aiSpawn(B.id, B.mul ? { hpMul: B.mul, atkMul: Math.sqrt(B.mul) } : undefined); }
     }
     // 기지 체력 트리거 (긴급 방어)
     const eb = this.baseOf(1);
@@ -689,7 +1057,7 @@ export class DuoWarsGame {
       if (!this.wave.fired.has(key) && eb.hp <= eb.maxHp * tr.pct) {
         this.wave.fired.add(key);
         this.events.push({ k: "emergency", pct: tr.pct });
-        for (const s of tr.spawn) for (let i = 0; i < s.n; i++) this._aiSpawn(s.unit);
+        for (const s of tr.spawn) for (let i = 0; i < s.n; i++) this._aiSpawn(s.unit, s.elite ? this._eliteOpts(1) : undefined);
         if (tr.boss) { this.events.push({ k: "warn", def: tr.boss, in: 0 }); this._aiSpawn(tr.boss); }
       }
     }
@@ -698,7 +1066,7 @@ export class DuoWarsGame {
     if (adv && !this.wave.fired.has("adv") && this.tick % 10 === 0) {
       for (const u of this.units) if (u.alive && u.team === 0 && u.x >= this.L * adv.at) {
         this.wave.fired.add("adv"); this.events.push({ k: "advance" });
-        for (const s of adv.spawn) for (let i = 0; i < s.n; i++) this._aiSpawn(s.unit);
+        for (const s of adv.spawn) for (let i = 0; i < s.n; i++) this._aiSpawn(s.unit, s.elite ? this._eliteOpts(1) : undefined);
         break;
       }
     }

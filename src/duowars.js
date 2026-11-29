@@ -29,7 +29,7 @@ const MAX_PLAYERS = 8, MAX_SPECS = 30, MAX_VIEWERS = 300;
 const RECONNECT_MS = 90_000, HOST_GRACE_MS = 8_000, EMPTY_TTL_MS = 60_000, ENDED_TTL_MS = 15 * 60_000;
 const SNAP_EVERY = 2; // 2틱(0.1초)마다 전송
 const KEYFRAME_EVERY = TICK_HZ * 5;
-const EV_KEEP = new Set(["hit", "aoe", "proj", "chain", "laser", "heal", "pulse", "death", "spawn", "baseHit", "baseDown", "boss", "warn", "emergency", "dash", "enrage", "up", "sudden", "end", "advance", "meteor", "buff", "teamHeal", "baseHeal", "leap", "bossSkill", "giant", "morph", "stun", "knockAll"]);
+const EV_KEEP = new Set(["hit", "aoe", "proj", "chain", "laser", "heal", "pulse", "death", "spawn", "baseHit", "baseDown", "boss", "warn", "emergency", "dash", "enrage", "up", "sudden", "end", "advance", "meteor", "buff", "teamHeal", "baseHeal", "leap", "bossSkill", "giant", "morph", "stun", "knockAll", "spin", "curse", "boom", "aug", "syn", "item", "useItem", "deal"]);
 const COLORS = ["#3b82f6", "#ef4444", "#22c55e", "#eab308", "#a855f7", "#f97316", "#14b8a6", "#ec4899"];
 
 const sr = (id) => `dw:${id}`;
@@ -153,7 +153,7 @@ export function registerDuoWars(io, supabaseAdmin, hooks = {}) {
     const sk = r.stream?.kind;
     const extra = sk === "svs" ? { timeLimit: r.stream.settings.svsTime, aiScale: 0.45 } : sk === "chaos" ? { aiScale: 0.8 } : {};
     const game = new DuoWarsGame(DATA, { mode, stageId: r.opts.stageId, seed, players, difficulty: r.opts.difficulty, levelFlat: r.opts.levelFlat, flatLevel: 10, ...extra });
-    r.game = game; r.status = "playing"; r.startedAt = now(); r.lastSent = new Map(); r.evBuf = []; r.ffaOwners = {}; r.lastSentV = new Map(); r.evBufV = []; r.gameId = (r.gameId || 0) + 1;
+    r.game = game; r.status = "playing"; r.startedAt = now(); r.lastSent = new Map(); r.slotSent = new Map(); r.evBuf = []; r.ffaOwners = {}; r.lastSentV = new Map(); r.evBufV = []; r.gameId = (r.gameId || 0) + 1;
     if (mode === "ffa") ps.forEach((p, i) => { game.bases[i].ownerName = p.name; r.ffaOwners[i] = p.id; });
     for (const p of ps) { p.ready = false; p.inSeq = 0; }
     toAll(r).emit("dw:start", initPayload(r));
@@ -208,6 +208,13 @@ export function registerDuoWars(io, supabaseAdmin, hooks = {}) {
     if (ev.length > 160) ev = ev.filter((e) => e.k !== "hit").concat(ev.filter((e) => e.k === "hit").slice(0, 60)).slice(0, 160);
     const ps = [...g.players.values()].map((p) => [p.id, Math.floor(p.energy), p.eMax, p.eLv, p.live, p.alive ? 1 : 0, p.target ?? -1]);
     const snap = { t: g.tick, n, u, d, ev, b: g.bases.map((b) => Math.max(0, Math.round(b.hp))), p: ps, sd: g.suddenDeath ? 1 : 0 };
+    // 슬롯 상태: 바뀐 플레이어만 (증강·아이템·거래·도화선 등)
+    if (!viewers) {
+      r.slotSent = r.slotSent || new Map(); const sl = {};
+      for (const p of g.players.values()) if (p.mods && (key || r.slotSent.get(p.id) !== p.slotVer)) { sl[p.id] = g.slotState(p); r.slotSent.set(p.id, p.slotVer); }
+      if (Object.keys(sl).length) snap.sl = sl;
+      snap.mb = g.bases.map((b) => Math.round(b.maxHp));
+    }
     io.to(viewers ? srv(r.id) : sr(r.id)).emit("dw:snap", snap);
   }
   function finish(r) {
@@ -215,7 +222,7 @@ export function registerDuoWars(io, supabaseAdmin, hooks = {}) {
     r.status = "ended";
     if (r.stream) S.onEnd(r, g.winner);
     const st = g.stats;
-    const rows = [...g.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, kills: st.kills[p.id] || 0, dmg: Math.round(st.dmg[p.id] || 0), summons: st.summons[p.id] || 0, out: p.outAt ? Math.round(p.outAt) : null }));
+    const rows = [...g.players.values()].map((p) => ({ id: p.id, name: p.name, team: p.team, kills: st.kills[p.id] || 0, dmg: Math.round(st.dmg[p.id] || 0), summons: st.summons[p.id] || 0, out: p.outAt ? Math.round(p.outAt) : null, spins: st.spins?.[p.id] || 0, jackpots: st.jackpots?.[p.id] || 0, best: p.best || 0, augs: p.augs || [] }));
     // 보상(코인): 협동은 승리 시 모두 같은 보상, 팀전·개인전은 승리 팀/생존자 보너스
     const stage = g.stage, diff = DATA.difficulty[r.opts.difficulty] || DATA.difficulty.normal;
     for (const row of rows) {
@@ -373,14 +380,19 @@ export function registerDuoWars(io, supabaseAdmin, hooks = {}) {
       if (seq <= (p.inSeq || 0)) return cb({ ok: false, error: "OLD_SEQ", seq });
       p.inSeq = seq;
       let res;
-      if (o?.a === "s") res = g.summon(me.id, Math.floor(+o.slot));
+      if (o?.a === "p") res = g.spin(me.id);
+      else if (o?.a === "g") res = g.pickAug(me.id, Math.floor(+o.i));
+      else if (o?.a === "r") res = g.rerollAug(me.id);
+      else if (o?.a === "d") res = g.takeDeal(me.id, Math.floor(+o.i));
+      else if (o?.a === "i") res = g.useItem(me.id, Math.floor(+o.i));
+      else if (o?.a === "s") res = g.summon(me.id, Math.floor(+o.slot));
       else if (o?.a === "u") res = g.upgradeEnergy(me.id);
       else if (o?.a === "t") res = g.setTarget(me.id, Math.floor(+o.team));
       else res = { ok: false, error: "BAD_INPUT" };
       const pl = g.players.get(me.id);
-      cb({ ...res, seq, cd: pl ? pl.cd.map((c) => +Math.max(0, c - g.time).toFixed(2)) : null, e: pl ? Math.floor(pl.energy) : 0, t: g.tick });
+      cb({ ...res, seq, cd: pl ? pl.cd.map((c) => +Math.max(0, c - g.time).toFixed(2)) : null, e: pl ? Math.floor(pl.energy) : 0, t: g.tick, sl: pl?.mods ? g.slotState(pl) : null, scd: pl ? +Math.max(0, pl.spinT - g.time).toFixed(2) : 0 });
     });
-    socket.on("dw:resync", (_o, cb) => { cb = fn(cb); const r = myRoom(); if (!r?.game) return cb({ ok: false }); r.lastSent = new Map(); cb({ ok: true, game: initPayload(r) }); });
+    socket.on("dw:resync", (_o, cb) => { cb = fn(cb); const r = myRoom(); if (!r?.game) return cb({ ok: false }); r.lastSent = new Map(); r.slotSent = new Map(); cb({ ok: true, game: initPayload(r) }); });
     socket.on("dw:listRooms", (_o, cb) => {
       cb = fn(cb);
       const list = [...rooms.values()].filter((r) => r.opts.isPublic).slice(0, 40).map((r) => ({ code: r.code, mode: r.opts.mode, n: seats(r).length, max: r.opts.maxPlayers, status: r.status, stage: r.opts.stageId, host: r.players.get(r.hostUserId)?.name || "" }));

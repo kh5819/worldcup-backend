@@ -13,7 +13,7 @@ import { createRank } from "./slot-rank.js";
 import { createProgress } from "./slot-progress.js";
 import { createDaily, daySeed, todayKst } from "./slot-daily.js";
 import { parseAmount, cleanDonor } from "./duowars-stream.js";
-import { STREAM_KINDS, STREAM_DEFAULT, STREAM_LABEL, ITEM_IDS, SYNERGIES } from "./slot-data.js";
+import { STREAM_KINDS, STREAM_DEFAULT, STREAM_LABEL, ITEM_IDS, SYNERGIES, cleanPerks, shardsOf } from "./slot-data.js";
 
 const rooms = new Map(), invites = new Map(), userRoom = new Map(), soloIpHits = new Map();
 export const ST = { lobbyDc: 15_000, emptyTtl: 60_000, endedTtl: 10 * 60_000, maxSpect: 60, maxRoom: 50, boardMs: 1000, spinGap: 320, opRate: 14, times: [0, 300, 600, 900], soloPerSock: 40, soloPerIp: 150 };
@@ -48,7 +48,9 @@ function startGame(io, r) {
   if (!r.order.length) return false;
   const seed = (Math.random() * 2 ** 32) >>> 0;
   const sd = r.daily ? daySeed(r.daily) : seed;
-  for (const u of r.order) { const p = r.players.get(u); p.game = new SlotGame(sd, { daily: !!r.daily }); p.lastSpin = 0; p.done = false; }
+  // 영구 강화·등반 단계는 혼자 하기(오늘의 도전 제외)만 — 멀티 대결·오늘의 도전은 모두 같은 조건
+  const meta = r.solo && !r.daily && r.meta ? r.meta : {};
+  for (const u of r.order) { const p = r.players.get(u); p.game = new SlotGame(sd, { daily: !!r.daily, perks: meta.perks, asc: meta.asc }); p.lastSpin = 0; p.done = false; }
   r.status = "playing"; r.seed = seed; r.result = null; r.startedAt = now(); r.endsAt = r.timeLimit ? r.startedAt + r.timeLimit * 1000 : 0; r.feed = [];
   if (r.endTimer) { clearTimeout(r.endTimer); r.endTimer = null; }
   if (r.limitTimer) clearTimeout(r.limitTimer); if (r.endsAt) r.limitTimer = setTimeout(() => finishRoom(io, r, "time"), r.timeLimit * 1000);
@@ -76,9 +78,9 @@ function finishRoom(io, r, why) {
 function recordAch(io, r) {
   try {
     const ps = r.order.map(u => r.players.get(u)).filter(p => p && p.game && !p.left), multi = ps.length >= 2, board = boardOf(r), entries = [];
-    for (const p of ps) { const g = p.game; entries.push({ key: p.id, isGuest: p.isGuest, name: p.name, sockId: p.sockId, run: { floor: g.floor, best: g.st.best, jackpots: g.st.jackpots, booms: g.st.booms, curses: g.st.curses, deals: g.st.deals, items: g.st.items, syn: g.syns().length, lv2: g.st.lv2, vault: g.st.vaultMax, luck: g.st.luckMax, allin: g.st.allin, win: multi && board[0]?.id === p.id, daily: !!r.daily } }); }
+    for (const p of ps) { const g = p.game; entries.push({ key: p.id, isGuest: p.isGuest, name: p.name, sockId: p.sockId, run: { floor: g.floor, best: g.st.best, jackpots: g.st.jackpots, booms: g.st.booms, curses: g.st.curses, deals: g.st.deals, items: g.st.items, syn: g.syns().length, lv2: g.st.lv2, vault: g.st.vaultMax, luck: g.st.luckMax, allin: g.st.allin, win: multi && board[0]?.id === p.id, daily: !!r.daily, asc: g.asc, shards: shardsOf({ floor: g.floor, asc: g.asc }) } }); }
     if (!entries.length) return;
-    PROG.record(entries).then((m) => { for (const e of entries) { const o = m.get(e.key); if (!o) continue; const sid = r.players.get(e.key)?.sockId || e.sockId; if (sid) io.to(sid).emit("st:ach", { newly: o.newly, count: o.count, unlocked: o.unlocked, stats: o.stats }); } }).catch((e) => console.error("[slot] ach", e));
+    PROG.record(entries).then((m) => { for (const e of entries) { const o = m.get(e.key); if (!o) continue; const sid = r.players.get(e.key)?.sockId || e.sockId; if (sid) io.to(sid).emit("st:ach", { newly: o.newly, count: o.count, unlocked: o.unlocked, stats: o.stats, shards: e.run.shards }); } }).catch((e) => console.error("[slot] ach", e));
   } catch (e) { console.error("[slot] ach", e); }
 }
 function checkAllDone(io, r) { if (!playing(r)) return; const ps = humans(r).filter(p => p.game); if (ps.length && ps.every(p => p.game.phase === "over")) finishRoom(io, r, "all"); }
@@ -196,6 +198,7 @@ export function registerSlot(io, supabaseAdmin, hooks = {}) {
       const id = `st_${now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`, mp = Math.round(Number(pl.maxPlayers)), tl = Number(pl.timeLimit);
       const r = { id, inviteCode: genCode(), hostUserId: me.id, status: "lobby", maxPlayers: mp >= 1 && mp <= ST.maxRoom ? mp : 20, timeLimit: ST.times.includes(tl) ? tl : 600, isPublic: false, solo: !!pl.solo, daily: pl.daily || null, players: new Map(), order: [], spect: new Map(), createdAt: now(), feed: [], stream: defaultStream() };
       if (r.solo) r.timeLimit = 0;
+      if (r.solo && !r.daily) { const row = await PROG.load(me.id).catch(() => null), st = row?.stats || {}; r.meta = { perks: cleanPerks(st.perks), asc: Math.max(0, Math.min(Math.floor(Number(st.ascMax) || 0), Math.floor(Number(pl.asc) || 0))) }; }
       rooms.set(id, r); invites.set(r.inviteCode, id);
       const p = newSeat(me.id, name, { avatar, isGuest: me.isGuest, sockId: socket.id }); r.players.set(me.id, p); r.order.push(me.id);
       attach(io, socket, r, p); cb({ ok: true, code: r.inviteCode, me: me.id }); emitRoom(io, r);
@@ -246,7 +249,10 @@ export function registerSlot(io, supabaseAdmin, hooks = {}) {
       const p = r.players.get(uid) || r.spect.get(uid); if (p.sockId) io.to(p.sockId).emit("st:kicked", {}); leave(io, r, uid); cb({ ok: true });
     }));
     socket.on("st:start", guard((pl, cb) => { const r = hostRoom(cb); if (!r) return; if (r.status === "playing") return cb({ ok: false, error: "GAME_STARTED" }); for (const u of [...r.order]) { const p = r.players.get(u); if (!p || p.left) removeSeat(r, u); } if (!r.order.some(u => r.players.get(u)?.connected)) return cb({ ok: false, error: "NEED_1" }); cb({ ok: true }); startGame(io, r); }));
-    socket.on("st:again", guard((pl, cb) => { const r = myRoom(); if (!r || !r.solo || r.hostUserId !== me.id || r.status !== "ended") return cb({ ok: false, error: "NOT_ENDED" }); cb({ ok: true }); startGame(io, r); }));
+    socket.on("st:again", guard(async (pl, cb) => { const r = myRoom(); if (!r || !r.solo || r.hostUserId !== me.id || r.status !== "ended") return cb({ ok: false, error: "NOT_ENDED" });
+      if (!r.daily) { const row = await PROG.load(me.id).catch(() => null), st = row?.stats || {}; const want = pl && pl.asc != null ? pl.asc : r.meta?.asc; r.meta = { perks: cleanPerks(st.perks), asc: Math.max(0, Math.min(Math.floor(Number(st.ascMax) || 0), Math.floor(Number(want) || 0))) }; }
+      if (r.status !== "ended") return cb({ ok: false, error: "NOT_ENDED" }); cb({ ok: true }); startGame(io, r); }));
+    socket.on("st:perk", guard(async (pl, cb) => { if (progLimit()) return cb({ ok: false, error: "TOO_FAST" }); cb(await PROG.buyPerk(me.id, !!me.isGuest, String(pl?.id || ""))); }));
     socket.on("st:toLobby", guard((pl, cb) => { const r = hostRoom(cb); if (!r) return; if (r.status !== "ended") return cb({ ok: false, error: "NOT_ENDED" }); for (const u of [...r.order]) { const p = r.players.get(u); if (!p || p.left) removeSeat(r, u); else p.game = null; } r.status = "lobby"; r.result = null; r.solo = false; if (r.endTimer) { clearTimeout(r.endTimer); r.endTimer = null; } cb({ ok: true }); emitRoom(io, r); }));
     // ---------- 판 조작 ----------
     const myGame = () => { const r = myRoom(); const p = r?.players.get(me.id); if (!r || !p || p.left || !playing(r) || !p.game) return null; return { r, p, g: p.game }; };

@@ -233,6 +233,10 @@ export function achApply(st, run) {
   for (const k of ACH_SUM) s[k] = num(s[k]) + (add[k] || 0);
   const best = { bFloor: num(run.floor), bBest: num(run.best), bSyn: num(run.syn), bLv: num(run.lv2), bVault: num(run.vault), bLuck: num(run.luck) };
   for (const k of ACH_MAX) s[k] = Math.max(num(s[k]), best[k]);
+  // 3차: 탑 조각 · 등반 단계 (run.shards·run.asc는 서버가 계산)
+  const sh = num(run.shards); s.shards = num(s.shards) + sh; s.shardsAll = num(s.shardsAll) + sh;
+  const asc = Math.floor(num(run.asc)); s.ascMax = Math.floor(num(s.ascMax));
+  if (num(run.floor) >= 11 && asc >= s.ascMax && s.ascMax < 10) s.ascMax = Math.min(10, asc + 1);
   return s;
 }
 export const achDone = (st) => ACHS.filter(a => (Number(st?.[a.k]) || 0) >= a.n).map(a => a.id);
@@ -249,3 +253,112 @@ export const STREAM_LABEL = {
   spin: ["🎰 공짜 돌리기 +1", "🎰 無料スピン+1", "🎰 Free spin +1"], item: ["🎁 무작위 아이템", "🎁 ランダムアイテム", "🎁 Random item"], luck: ["🍀 이번 층 행운 +5", "🍀 この階の幸運+5", "🍀 +5 Luck this floor"],
   tax: ["🧾 이번 층 통행료 +20% (방해)", "🧾 この階の通行料+20%(妨害)", "🧾 This floor's toll +20% (sabotage)"], bomb: ["💣 도화선 +2 (방해)", "💣 導火線+2(妨害)", "💣 Fuse +2 (sabotage)"],
 };
+
+// =========================================================
+// 3차 (2026-11-29) — 증강 20 · 보스 4 · 층 이벤트 6 · 시너지 5 · 영구 강화(탑 조각) · 등반 단계 1~10
+// · 위 표들에 덧붙임 (AUG·SYN·FLOOR_EVENT_IDS·NO_LEVEL도 같이 갱신)
+// =========================================================
+AUGS.push(
+  { id: "a51", r: "common", icon: "🍬", name: ["레몬 사탕", "レモンキャンディ", "Lemon Candy"], desc: ["레몬 줄이 맞을 때마다 +5", "レモンのラインが揃うたび+5", "+5 whenever a Lemon line hits"] },
+  { id: "a52", r: "common", icon: "🎐", name: ["종소리 공명", "ベルの共鳴", "Bell Resonance"], desc: ["종 줄이 맞으면 이번 층 행운 +1", "ベルのラインが揃うとこの階の幸運+1", "A Bell line gives +1 Luck this floor"] },
+  { id: "a53", r: "rare", icon: "🌱", name: ["수박씨 뱉기", "スイカの種飛ばし", "Seed Spitter"], desc: ["수박 줄이 맞으면 다음 돌리기 와일드 +1", "スイカのラインが揃うと次のスピンにワイルド+1", "A Melon line adds +1 Wild to your next spin"] },
+  { id: "a54", r: "rare", icon: "🌠", name: ["별똥별", "流れ星", "Shooting Star"], desc: ["돌릴 때마다 20% 확률로 무작위 한 칸이 별", "スピンごとに20%でランダムな1マスが星に", "20% chance each spin to turn a random cell into a Star"] },
+  { id: "a55", r: "epic", icon: "💍", name: ["보석 상자", "宝石箱", "Jewel Box"], desc: ["화면에 보석이 2개 이상이면 +보석 값×2", "画面に宝石が2つ以上で+宝石の価値×2", "2+ Gems on screen: + Gem value ×2"] },
+  { id: "a56", r: "epic", icon: "🎲", name: ["세븐 수집가", "セブンコレクター", "Seven Collector"], desc: ["화면의 세븐 하나마다 +6", "画面のセブン1つごとに+6", "+6 for every Seven on screen"] },
+  { id: "a57", r: "common", icon: "🧮", name: ["계산기", "電卓", "Calculator"], desc: ["이자가 7코인마다 1 (Lv2: 5코인마다)", "利子が7コインごとに1(Lv2:5ごと)", "Interest per 7 coins (Lv2: per 5)"] },
+  { id: "a58", r: "rare", icon: "🐷", name: ["돼지 저금통", "ブタの貯金箱", "Piggy Bank"], desc: ["층 끝에 그 층에서 번 코인 10% 더", "階の終わりにその階で稼いだ10%を追加", "At floor end, +10% of what you won this floor"] },
+  { id: "a59", r: "epic", icon: "🔥", name: ["벼랑 끝", "崖っぷち", "On the Edge"], desc: ["가진 코인이 통행료보다 적으면 당첨 ×1.5", "コインが通行料より少ないと当たり×1.5", "Wins ×1.5 while your coins are below the toll"] },
+  { id: "a60", r: "legend", icon: "🌟", name: ["황금 손", "黄金の手", "Midas Touch"], desc: ["모든 그림 강화 +1단계 (바로)", "全ての絵柄を+1段階強化(即時)", "Every symbol gets +1 upgrade (instantly)"] },
+  { id: "a61", r: "common", icon: "💫", name: ["꽝 자석", "ハズレ磁石", "Miss Magnet"], desc: ["2번 연속 꽝이면 다음 돌리기 와일드 +2", "2回連続ハズレで次のスピンにワイルド+2", "Two misses in a row: +2 Wilds next spin"] },
+  { id: "a62", r: "rare", icon: "🎯", name: ["한가운데 명중", "ど真ん中", "Bullseye"], desc: ["가운데 줄 5개 맞춤 ×3", "中段5つ揃い×3", "Middle line 5-of-a-kind ×3"] },
+  { id: "a63", r: "rare", icon: "🧨", name: ["폭발 뒤 축제", "爆発の後の祭り", "After the Blast"], desc: ["폭탄이 터지면 그 층 남은 당첨 ×1.5", "爆発するとその階の残りの当たり×1.5", "After a boom, wins ×1.5 for the rest of the floor"] },
+  { id: "a64", r: "epic", icon: "🎭", name: ["가면 무도회", "仮面舞踏会", "Masquerade"], desc: ["와일드가 섞인 줄 +50%", "ワイルド入りのライン+50%", "Lines containing a Wild +50%"] },
+  { id: "a65", r: "common", icon: "🪴", name: ["클로버 화분", "クローバーの鉢", "Clover Pot"], desc: ["층을 시작할 때마다 이번 층 행운 +1", "階の開始ごとにこの階の幸運+1", "+1 Luck at the start of each floor"] },
+  { id: "a66", r: "rare", icon: "🪬", name: ["해골 방패", "ドクロの盾", "Skull Shield"], desc: ["해골이 1개만 나오면 와일드로 바뀜 (Lv2: 2개까지)", "ドクロが1つだけならワイルドに(Lv2:2つまで)", "A lone Skull becomes a Wild (Lv2: up to 2)"] },
+  { id: "a67", r: "epic", icon: "💼", name: ["VIP 금고", "VIP金庫", "VIP Vault"], desc: ["금고 이자 +15%p", "金庫の利子+15%p", "Vault interest +15%p"] },
+  { id: "a68", r: "legend", icon: "🌀", name: ["무한 레버", "無限レバー", "Endless Lever"], desc: ["층마다 돌리기 +2", "階ごとにスピン+2", "+2 spins every floor"] },
+  { id: "a69", r: "legend", icon: "🃏", name: ["와일드 왕", "ワイルドキング", "Wild King"], desc: ["와일드가 3개 이상 보이면 그 돌리기 ×3", "ワイルドが3つ以上でそのスピン×3", "3+ Wilds on screen: that spin ×3"] },
+  { id: "a70", r: "epic", icon: "🎁", name: ["깜짝 선물", "サプライズ", "Surprise Gift"], desc: ["층 끝마다 무작위 아이템 1개", "階の終わりごとにランダムアイテム1つ", "A random item at the end of every floor"] },
+);
+for (const a of AUGS) if (!AUG[a.id]) AUG[a.id] = a;
+for (const id of ["a60", "a68", "a69", "a70"]) NO_LEVEL.add(id);
+SYNERGIES.push(
+  { id: "y11", req: ["a54", "a11"], name: ["별자리 폭풍", "星座の嵐", "Star Storm"], desc: ["별똥별 확률 2배", "流れ星の確率2倍", "Shooting Star chance ×2"] },
+  { id: "y12", req: ["a56", "a07"], name: ["트리플 세븐", "トリプルセブン", "Triple Seven"], desc: ["세븐 줄 ×2 더", "セブンのライン×2さらに", "Seven lines ×2 more"] },
+  { id: "y13", req: ["a58", "a30"], name: ["큰손", "大口投資家", "Big Spender"], desc: ["돼지 저금통 2배", "ブタの貯金箱2倍", "Piggy Bank doubled"] },
+  { id: "y14", req: ["a66", "a43"], name: ["철벽", "鉄壁", "Iron Wall"], desc: ["해골 방패가 3개까지", "ドクロの盾が3つまで", "Skull Shield works on up to 3"] },
+  { id: "y15", req: ["a68", "a35"], name: ["레버 중독", "レバー中毒", "Lever Addict"], desc: ["층마다 돌리기 +1 더", "階ごとにスピン+1さらに", "+1 more spin every floor"] },
+);
+for (const s of SYNERGIES) if (!SYN[s.id]) SYN[s.id] = s;
+// 보스 (5층마다 차례로: 문지기 → 까마귀 → 얼음 여왕 → 카지노 사장 → 블랙홀 → 다시 처음)
+Object.assign(BOSSES, {
+  crow: { icon: "🐦", name: ["도둑 까마귀", "泥棒カラス", "Thief Crow"], desc: ["돌릴 때마다 가장 비싼 그림 하나를 해골로 바꿔요", "スピンごとに一番高い絵柄1つをドクロに", "Each spin, steals your best symbol and leaves a Skull"] },
+  ice: { icon: "❄️", name: ["얼음 여왕", "氷の女王", "Ice Queen"], desc: ["가운데 열에 와일드·보석·세븐이 안 나오고 돌리기 -1", "中央の列にワイルド・宝石・セブンが出ず、スピン-1", "No Wild/Gem/Seven in the middle column, −1 spin"] },
+  dealer: { icon: "🎩", name: ["카지노 사장", "カジノのオーナー", "Casino Boss"], desc: ["통행료 1.6배 더, 대신 모든 당첨 ×1.4", "通行料さらに1.6倍、代わりに当たり全部×1.4", "Toll ×1.6 more, but all wins ×1.4"] },
+  void: { icon: "🕳️", name: ["블랙홀", "ブラックホール", "Black Hole"], desc: ["폭탄이 아주 많고, 터지면 코인 40%를 잃어요", "爆弾がとても多く、爆発でコイン40%を失う", "Tons of bombs — a boom eats 40% of your coins"] },
+});
+export const BOSS_ORDER = ["guard", "crow", "ice", "dealer", "void"];
+export const bossOf = (f) => BOSS_ORDER[(Math.max(1, Math.floor(f / 5)) - 1) % BOSS_ORDER.length];
+Object.assign(FLOOR_EVENTS, {
+  mirror: { icon: "🪞", name: ["거울 층", "鏡の階", "Mirror Floor"], desc: ["줄을 오른쪽에서부터도 셈", "ラインを右からも数える", "Lines also count from the right"] },
+  rush: { icon: "⏱️", name: ["러시 층", "ラッシュの階", "Rush Floor"], desc: ["돌리기 -2, 대신 당첨 ×1.6", "スピン-2、代わりに当たり×1.6", "−2 spins, but wins ×1.6"] },
+  sale: { icon: "🏷️", name: ["세일 층", "セールの階", "Sale Floor"], desc: ["이 층 끝 상점 30% 할인", "この階の後のショップ30%引き", "The shop after this floor is 30% off"] },
+  sevens: { icon: "7️⃣", name: ["럭키 세븐", "ラッキーセブン", "Lucky Sevens"], desc: ["세븐이 3배 자주 나옴", "セブンが3倍出やすい", "Sevens appear 3× as often"] },
+  fog: { icon: "🌫️", name: ["안개 층", "霧の階", "Foggy Floor"], desc: ["폭탄·해골 없음, 대신 당첨 ×0.85", "爆弾・ドクロなし、代わりに当たり×0.85", "No bombs or skulls, but wins ×0.85"] },
+  payday: { icon: "💵", name: ["월급날", "給料日", "Payday"], desc: ["층 끝 이자 2배 (최대치도 2배)", "階の終わりの利子2倍(上限も2倍)", "Floor-end interest ×2 (cap too)"] },
+});
+for (const k of ["mirror", "rush", "sale", "sevens", "fog", "payday"]) if (!FLOOR_EVENT_IDS.includes(k)) FLOOR_EVENT_IDS.push(k);
+
+// ---------- 메타 성장: 탑 조각 · 영구 강화 · 등반 단계 ----------
+// · 판이 끝날 때마다 탑 조각을 얻음 (서버가 계산) → 영구 강화를 삼
+// · 영구 강화·등반 단계는 "혼자 하기(오늘의 도전 제외)"에만 적용 — 멀티 대결·오늘의 도전은 모두 같은 조건
+export const PERKS = {
+  p1: { icon: "👛", max: 3, cost: [8, 16, 26], name: ["두둑한 주머니", "ふくらんだ財布", "Fat Wallet"], desc: ["시작 코인 +3 (단계마다)", "開始コイン+3(段階ごと)", "+3 starting coins per level"] },
+  p2: { icon: "🎟️", max: 1, cost: [20], name: ["첫 층 단골", "1階の常連", "Ground Floor Regular"], desc: ["1층 돌리기 +1", "1階のスピン+1", "+1 spin on floor 1"] },
+  p3: { icon: "🎁", max: 1, cost: [30], name: ["입장 선물", "入場プレゼント", "Welcome Gift"], desc: ["일반 증강 하나 들고 시작", "ノーマルを1つ持って開始", "Start with a Common augment"] },
+  p4: { icon: "🏷️", max: 3, cost: [10, 22, 34], name: ["회원 카드", "会員カード", "Member Card"], desc: ["상점 가격 -5% (단계마다)", "ショップ価格-5%(段階ごと)", "Shop prices −5% per level"] },
+  p5: { icon: "🧯", max: 2, cost: [10, 22], name: ["긴 도화선", "長い導火線", "Long Fuse"], desc: ["도화선 +1칸 (단계마다)", "導火線+1(段階ごと)", "+1 fuse slot per level"] },
+  p6: { icon: "🍀", max: 2, cost: [14, 34], name: ["행운 부적", "幸運のお守り", "Lucky Charm"], desc: ["행운 +1 (단계마다)", "幸運+1(段階ごと)", "+1 Luck per level"] },
+  p7: { icon: "🎒", max: 1, cost: [25], name: ["주머니 하나 더", "ポケット追加", "Extra Pocket"], desc: ["아이템 칸 +1", "アイテム枠+1", "+1 item slot"] },
+  p8: { icon: "🏦", max: 2, cost: [15, 32], name: ["우대 금리", "優遇金利", "Preferred Rate"], desc: ["금고 이자 +3%p (단계마다)", "金庫の利子+3%p(段階ごと)", "Vault interest +3%p per level"] },
+  p9: { icon: "👑", max: 1, cost: [45], name: ["보스 사냥꾼", "ボスハンター", "Boss Hunter"], desc: ["보스를 깨면 전설 증강 3장 중에서 고르기", "ボス突破でレジェンド3枚から選ぶ", "Pick from 3 legendaries after a boss"] },
+};
+export const PERK_IDS = Object.keys(PERKS);
+/** 영구 강화 단계 정리 (이상한 값 막기) */
+export function cleanPerks(p) { const o = {}; for (const id of PERK_IDS) { const v = Math.floor(Number(p?.[id]) || 0); if (v > 0) o[id] = Math.min(PERKS[id].max, v); } return o; }
+// 등반 단계: 숫자가 클수록 앞 단계 효과가 모두 쌓임. n단계에서 10층을 넘기면 n+1단계가 열림
+export const ASC = [
+  null,
+  { name: ["통행료 +10%", "通行料+10%", "Toll +10%"] },
+  { name: ["해골이 1층부터", "ドクロが1階から", "Skulls from floor 1"] },
+  { name: ["시작 코인 -5", "開始コイン-5", "−5 starting coins"] },
+  { name: ["보스 통행료 ×1.25 더", "ボスの通行料さらに×1.25", "Boss tolls ×1.25 more"] },
+  { name: ["상점 가격 +15%", "ショップ価格+15%", "Shop prices +15%"] },
+  { name: ["6층부터 돌리기 -1", "6階からスピン-1", "−1 spin from floor 6"] },
+  { name: ["폭탄이 더 많이", "爆弾が増える", "More bombs"] },
+  { name: ["이자 최대 -2", "利子の上限-2", "Interest cap −2"] },
+  { name: ["통행료 +15% 더", "通行料さらに+15%", "Toll +15% more"] },
+  { name: ["저주 손실 20%", "呪いの損失20%", "Curses take 20%"] },
+];
+export const ASC_MAX = 10;
+/** 한 판에서 얻는 탑 조각 (도달 층·보스·등반 단계) */
+export function shardsOf(run) { const f = Math.max(0, (Number(run?.floor) || 1) - 1), bosses = Math.floor(f / 5), asc = Math.max(0, Math.min(ASC_MAX, Number(run?.asc) || 0)); return Math.round((f + bosses * 3) * (1 + 0.15 * asc)); }
+/** 영구 강화 사기 (stats를 새로 만들어 돌려줌 — 서버가 확인) */
+export function perkBuy(stats, id) {
+  const P = typeof id === "string" && Object.prototype.hasOwnProperty.call(PERKS, id) ? PERKS[id] : null; if (!P) return { ok: false, error: "BAD_CARD" };
+  const s = { ...(stats || {}) }, perks = cleanPerks(s.perks), lv = perks[id] || 0;
+  if (lv >= P.max) return { ok: false, error: "MAX" };
+  const cost = P.cost[lv], have = Math.floor(Number(s.shards) || 0);
+  if (have < cost) return { ok: false, error: "NO_COINS" };
+  perks[id] = lv + 1; s.perks = perks; s.shards = have - cost;
+  return { ok: true, stats: s };
+}
+ACHS.push(
+  { id: "t21", k: "ascMax", n: 1, rw: ["t"], icon: "🧗", name: ["등반가", "登攀者", "Climber"], desc: ["등반 1단계 열기", "登攀1段階を解放", "Unlock Ascension 1"] },
+  { id: "t22", k: "ascMax", n: 5, rw: ["t"], icon: "🏔️", name: ["고산 등반", "高山登攀", "High Altitude"], desc: ["등반 5단계 열기", "登攀5段階を解放", "Unlock Ascension 5"] },
+  { id: "t23", k: "ascMax", n: 10, rw: ["t"], icon: "🗻", name: ["정상 정복", "頂上制覇", "Summit"], desc: ["등반 10단계 열기", "登攀10段階を解放", "Unlock Ascension 10"] },
+  { id: "t24", k: "bFloor", n: 25, rw: ["t"], icon: "🕳️", name: ["블랙홀 너머", "ブラックホールの向こう", "Beyond the Void"], desc: ["25층 도달 (보스 다섯 넘기)", "25階到達(ボス5体突破)", "Reach floor 25 (past all five bosses)"] },
+  { id: "t25", k: "shardsAll", n: 300, rw: ["t"], icon: "💠", name: ["조각 수집가", "かけらコレクター", "Shard Collector"], desc: ["탑 조각 모두 300개 얻기", "塔のかけら合計300個", "Earn 300 Tower Shards in total"] },
+);
+for (const a of ACHS) if (!ACH[a.id]) ACH[a.id] = a;
+export const PAY_UP = ["cherry", "lemon", "bell", "melon", "star", "gem", "seven"];
