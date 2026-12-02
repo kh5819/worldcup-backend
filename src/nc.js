@@ -429,6 +429,17 @@ export function registerNunchi(io, supabaseAdmin, app, { getOptionalUser } = {})
       const body = { ok: true, mode, board, setKey, rows }; rankCache.set(ck, { at: now(), body }); if (rankCache.size > 100) rankCache.clear(); res.json(tx(body, req.query.lang));
     } catch (e) { console.error("[nc/ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
+  // 방송 대항전 랭킹: 마감된 방송 중 참여 10명 이상, 시청자 평균 순 (IQ·에이징커브와 같은 방식)
+  app.get("/nc/bc-ranking", async (req, res) => {
+    try {
+      if (!SB) return res.json({ ok: true, minCount: 10, rows: [] });
+      const { data, error } = await SB.from("nc_broadcasts").select("id, title, streamer_nick, final_stats, finalized_at").eq("status", "final").order("finalized_at", { ascending: false }).limit(300);
+      if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
+      const rows = (data || []).map((r) => ({ id: r.id, title: r.title || r.final_stats?.title || "", streamer: r.streamer_nick, count: r.final_stats?.count || 0, score: r.final_stats?.avgTotal, label: null, at: r.finalized_at }))
+        .filter((r) => r.count >= 10 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
+      res.json({ ok: true, minCount: 10, rows });
+    } catch (e) { console.error("[nc bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
+  });
   app.get("/nc/bc/:id", async (req, res) => { try { const b = await loadBc(req.params.id); if (!b) return res.status(404).json({ ok: false, error: "BC_NOT_FOUND" }); await bcFinalize(b); res.json({ ok: true, stats: bcGet(b) }); } catch (e) { res.status(500).json({ ok: false, error: "INTERNAL" }); } });
 }
 export const _ncTest = { SESS, BC, ROOMS, CROWD };

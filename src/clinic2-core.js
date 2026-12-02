@@ -5,7 +5,7 @@
 // 외부 import 금지 — 이 파일 하나로 돌아가야 서버에서도 그대로 씀
 // =========================
 
-export const CORE_VERSION = 3;   // 2탄 1: 병맛 검사 13종 · 2: 홀인 금지 = 홀을 움직여 공 피하기 · 3: 한 가닥 입혼 = 도는 머리에 꽂기, 코털·치킨무·대나무 어렵게, 라면 그릇 4종·출렁 수도 (12-03)
+export const CORE_VERSION = 5;   // 2탄 1: 병맛 검사 13종 · 2: 홀인 금지 = 홀을 움직여 공 피하기 · 3: 한 가닥 입혼 = 도는 머리에 꽂기, 코털·치킨무·대나무 어렵게, 라면 그릇 4종·출렁 수도 (12-03) · 4: 라면 → 휴지 뽑기 러시 (12-03) · 5: 대나무 썰기 → 대나무 오르기
 
 // ---------- 공통 ----------
 export function rng(seed) {
@@ -109,10 +109,10 @@ export const TESTS = {
     unit: "층",
   },
   bamboo: {
-    name: "무한 대나무 썰기", sub: "박자 자르기", room: "rehab", icon: "sword", dur: 22000,
-    abil: { rhythm: 0.6, reaction: 0.4 },
-    how: ["끝없이 자라는 대나무의 마디가", "톱 선에 닿는 순간 터치해서 썰기!", "판다가 매달린 마디는 썰면 안 돼요!"],
-    unit: "점",
+    name: "무한 대나무 오르기", sub: "좌우 판단", room: "rehab", icon: "sword", dur: 26000,
+    abil: { reaction: 0.5, judgment: 0.5 },
+    how: ["판다가 끝없는 대나무를 오릅니다 — 왼쪽·오른쪽을 눌러 그쪽으로 한 마디씩!", "가지가 있는 쪽으로 오르면 쿵! (목숨 3개)", "체력이 점점 빨리 줄어요 — 계속 올라야 채워져요 · PC: ← → 또는 A D"],
+    unit: "m",
   },
   nosehair: {
     name: "흰 코털 뽑기", sub: "골라 누르기", room: "er", icon: "e_alert", dur: 21000,
@@ -132,12 +132,13 @@ export const TESTS = {
     how: ["아저씨가 뛰어온다! 문 닫히기 전에", "층 버튼을 1부터 순서대로 누르세요 (3판)", "틀린 버튼은 0.5초 벌칙"],
     unit: "ms",
   },
-  ramen: {
-    name: "라면 물 맞추기", sub: "양 조절", room: "eye", icon: "potB", dur: 70000,
-    abil: { sense: 0.6, focus: 0.4 },
-    how: ["꾹 누르는 동안 물이 나와요 — 수도꼭지 세기가 콸콸·쫄쫄 출렁여요", "냄비·컵라면·장화·세숫대야, 그릇마다 차오르는 속도가 달라요", "손을 떼도 조금 더 흘러요 — 선에 딱 맞추면 고득점 (4번)"],
-    unit: "점",
+  tissue: {
+    name: "휴지 뽑기 러시", sub: "연타 속도", room: "eye", icon: "spark", dur: 10500,
+    abil: { dexterity: 1 },
+    how: ["10초 동안 휴지를 최대한 많이 뽑으세요!", "한 상자에 40장 — 다 뽑으면 새 상자로 바뀌는 동안 잠깐 멈춰요", "PC: 스페이스바·클릭 · 모바일: 큰 버튼 두 개를 번갈아"],
+    unit: "장",
   },
+
   radish: {
     name: "치킨무 받기", sub: "받고 피하기", room: "furnace", icon: "potW", dur: 21000,
     abil: { evasion: 0.6, aim: 0.4 },
@@ -147,7 +148,7 @@ export const TESTS = {
 };
 export const TEST_IDS = Object.keys(TESTS);
 export const MODES = {
-  full: { name: "정밀검사", tests: ["library", "nosehair", "spotlight", "hair", "lever", "butter", "bamboo", "chikuwa", "nohole", "burger", "elevator", "ramen", "radish"], min: "7~10분" },
+  full: { name: "정밀검사", tests: ["library", "nosehair", "spotlight", "hair", "lever", "butter", "bamboo", "chikuwa", "nohole", "burger", "elevator", "tissue", "radish"], min: "7~10분" },
   quick: { name: "빠른검사", tests: ["library", "nosehair", "lever", "elevator", "burger"], min: "약 3분" },
 };
 
@@ -241,7 +242,20 @@ const GEN = {
     layers: Array.from({ length: 16 }, (_, i) => ({ sp: rr(0.35 + i * 0.03 + R() * 0.06), ph: rr(R()), amp: 0.3, k: i === 0 ? 0 : R.int(1, 6) })),
   }),
 
+  // 마디마다 가지: 0 없음 · -1 왼쪽 · 1 오른쪽 (판다는 처음에 왼쪽)
   bamboo: (R) => {
+    const br = [0, 0, 0];
+    let last = 0, run = 0;
+    while (br.length < 400) {
+      const k = br.length / 400;
+      let b = R() < 0.42 + k * 0.25 ? (R() < 0.5 ? -1 : 1) : 0;
+      if (b && b === last) run++; else run = 0;
+      if (run >= 3) b = 0;                                  // 같은 쪽 가지가 너무 길게 이어지지 않게
+      br.push(b); last = b;
+    }
+    return { dur: 25000, br, e0: 1, drain0: 0.1, drainK: 0.011, gain: 0.065, lives: 3, stun: 380 };
+  },
+  bambooOld: (R) => {
     const nodes = [];
     let t = 1800, gap = 820, lastPanda = -9;
     for (let i = 0; i < 30; i++) {
@@ -294,6 +308,7 @@ const GEN = {
     return { limit: 20000, penalty: 500, rounds };
   },
 
+  tissue: (R) => ({ dur: 10000, box: 40, reload: 650, first: R.int(36, 44) }),
   // 그릇 4종(모양마다 물 차오르는 속도 다름) · 수도꼭지 세기 출렁임(wob, f) · 뗀 뒤에도 조금 더 흐름(lag)
   ramen: (R) => {
     const shapes = ["pot", "cup", "boot", "basin"];
@@ -491,6 +506,27 @@ export function bambooJudge(spec, taps) {
   });
   return { res, pts, max, pf, miss, extra, panda };
 }
+// 대나무 오르기: [시각, 방향] 기록 → 높이·부딪힘·끝난 시각 (체력: 시간이 갈수록 빨리 줄고 오르면 참)
+export function climbDrain(spec, t) { return spec.drain0 + spec.drainK * t / 1000; }
+export function climbEnergy(spec, e, t0, t1) {   // t0→t1 동안 줄어든 체력 (적분)
+  const a = t0 / 1000, b = t1 / 1000; return e - (spec.drain0 * (b - a) + spec.drainK * (b * b - a * a) / 2);
+}
+export function climbReplay(spec, c) {
+  let h = 0, side = -1, hits = 0, e = spec.e0, t = 0, stunUntil = -1, out = null;
+  const okT = [];
+  for (const [ti, sd] of c) {
+    if (ti < t) continue;
+    const e2 = climbEnergy(spec, e, t, ti);
+    if (e2 <= 0) { out = "energy"; t = t + (e / Math.max(0.01, climbDrain(spec, t))) * 1000; e = 0; break; }
+    e = e2; t = ti;
+    if (ti < stunUntil) continue;
+    side = sd;
+    if (spec.br[h + 1] === sd) { hits++; stunUntil = ti + spec.stun; if (hits >= spec.lives) { out = "hit"; break; } continue; }
+    h++; okT.push(ti); e = Math.min(1, e + spec.gain);
+  }
+  if (!out) { const e2 = climbEnergy(spec, e, t, spec.dur); if (e2 <= 0) { out = "energy"; t = Math.min(spec.dur, t + (e / Math.max(0.01, climbDrain(spec, t))) * 1000); } else t = spec.dur; }
+  return { h, hits, side, end: Math.round(t), out, okT, e };
+}
 export function bambooGrade(d) { return d <= 35 ? 3 : d <= 75 ? 2 : d <= 140 ? 1 : 0; }
 
 // 코털: 터치 [[ms, slot]] 재생
@@ -543,6 +579,17 @@ export function elevatorRound(spec, rd, presses) {
 }
 
 // 라면: 누른 시간 → 물 높이
+// 휴지: 터치 시각들 → 뽑힌 장수 (상자가 비면 reload ms 동안 교체, 그동안 터치 무효)
+export function tissueReplay(spec, taps) {
+  let pulled = 0, left = spec.first, until = -1, boxes = 1;
+  const got = [];
+  for (const t of taps) {
+    if (t < until) continue;
+    pulled++; left--; got.push(t);
+    if (left <= 0) { until = t + spec.reload; left = spec.box; boxes++; }
+  }
+  return { pulled, boxes, got };
+}
 // 부은 물의 양(0~1+): 세기가 출렁이는 수도꼭지를 h ms 동안 틀었을 때
 export function ramenVol(rd, h) {
   const t = Math.max(0, h) / 1000, wob = rd.wob || 0, w = 2 * Math.PI * (rd.f || 1);
@@ -591,13 +638,15 @@ export function logSpan(tid, spec, log) {
       case "spotlight": return (log.p || []).length * spec.tick;
       case "butter": return (log.k || []).length * spec.tick;
       case "radish": return (log.x || []).length * spec.tick;
-      case "bamboo": case "library": case "burger": return mx(log.t || []);
+      case "bamboo": return mx((log.c || []).map((e) => e?.[0]));
+      case "library": case "burger": return mx(log.t || []);
       case "nosehair": return mx((log.t || []).map((e) => e?.[0]));
       case "hair": { const per = []; for (const e of log.s || []) { const r = e?.[0] | 0; per[r] = Math.max(per[r] || 0, Number(e?.[1]) || 0); } return sum(per); }
       case "lever": return (log.r || []).reduce((s, r) => s + (Number(r?.ms) || 0), 0);
       case "chikuwa": { const per = []; for (const e of log.c || []) { const r = e?.[0] | 0; per[r] = Math.max(per[r] || 0, Number(e?.[1]) || 0); } return sum(per); }
       case "elevator": { const per = []; for (const e of log.p || []) { const r = e?.[0] | 0; per[r] = Math.max(per[r] || 0, Number(e?.[1]) || 0); } return sum(per); }
       case "nohole": return (log.p || []).length * spec.tick;
+      case "tissue": return mx(log.t || []);
       case "ramen": return sum((log.s || []).map((e) => Number(e?.[0]) + Number(e?.[1])));
     }
   } catch {}
@@ -707,11 +756,12 @@ const SCORE = {
   },
 
   bamboo(spec, log) {
-    const taps = arr(log?.t, 300).map(num).filter((v) => Number.isFinite(v) && v >= 0 && v <= spec.dur + 60).sort((a, b) => a - b);
-    const j = bambooJudge(spec, taps);
-    const flags = taps.length > 120 ? ["MACRO_SPEED"] : [];
-    const score = 100 * j.pts / Math.max(1, j.max) - j.panda * 9 - Math.min(20, j.extra * 2);
-    return { score, m: { pf: j.pf, miss: j.miss, panda: j.panda, extra: j.extra }, flags };
+    const c = arr(log?.c, 600).map((e) => [num(e?.[0]), e?.[1] < 0 ? -1 : 1]).filter((e) => Number.isFinite(e[0]) && e[0] >= 0 && e[0] <= spec.dur + 60);
+    const r = climbReplay(spec, c);
+    let fast = 0; for (let i = 1; i < r.okT.length; i++) if (r.okT[i] - r.okT[i - 1] < 45) fast++;
+    const flags = fast > 15 ? ["MACRO_SPEED"] : [];
+    const score = curve(r.h, [[0, 0], [15, 12], [35, 32], [55, 50], [75, 66], [95, 80], [115, 91], [135, 100]]);
+    return { score, m: { h: r.h, hits: r.hits, sec: Math.round(r.end / 100) / 10, out: r.out }, flags };
   },
 
   nosehair(spec, log) {
@@ -753,6 +803,20 @@ const SCORE = {
     });
     const flags = fast >= 2 ? ["MACRO_SPEED"] : [];
     return { score: sum / spec.rounds.length, m: { done, avg: per.length ? Math.round(mean(per)) : 0, wrong }, flags };
+  },
+
+  tissue(spec, log) {
+    const t = arr(log?.t, 500).map(num).filter((v) => Number.isFinite(v) && v >= 0 && v <= spec.dur + 60).sort((a, b) => a - b);
+    const r = tissueReplay(spec, t);
+    const iv = []; for (let i = 1; i < r.got.length; i++) iv.push(r.got[i] - r.got[i - 1]);
+    const cv = iv.length > 4 ? std(iv) / (mean(iv) || 1) : 1;
+    let peak = 0; for (let i = 0, j = 0; i < t.length; i++) { while (t[i] - t[j] > 1000) j++; peak = Math.max(peak, i - j + 1); }
+    const flags = [];
+    if (t.length / (spec.dur / 1000) > 22 || peak > 28) flags.push("MACRO_SPEED");
+    if (r.got.length >= 40 && cv < 0.035) flags.push("MACRO_RHYTHM");
+    const tps = r.pulled / (spec.dur / 1000);
+    const score = curve(tps, [[0, 0], [3, 10], [5, 32], [6.5, 52], [8, 70], [9.5, 84], [11, 94], [12.5, 100]]);
+    return { score, m: { n: r.pulled, tps: r1(tps), boxes: r.boxes }, flags };
   },
 
   ramen(spec, log) {
@@ -884,10 +948,11 @@ const TEST_TX = {
   nohole: { ja: ["ホールイン禁止ゴルフ", "ホールよけ", ["あなたはホール（穴）です。転がってくるゴルフボールをよけて！", "止まったボールもときどき再び転がります（「！」に注意）", "PC: マウス・矢印キー・モバイル: ドラッグで移動・3球入ったら終了"]], en: ["No Hole-in-One Golf", "Dodge as the hole", ["You ARE the hole. Dodge the rolling golf balls!", "Stopped balls sometimes start rolling again (watch for the \"!\")", "PC: mouse or arrow keys · Mobile: drag to move · 3 balls in and you're done"]] },
   lever: { ja: ["地下100階レバー", "順番記憶", ["レバーが下がる順番を覚えて", "同じ順番で引いてください（チャンス2回）", "「逆！」が出たら反対の順番で！"]], en: ["Basement-100 Levers", "Sequence memory", ["Watch the order the levers drop", "Pull them in the same order (2 lives)", "When it says \"REVERSE!\", go backward!"]] },
   burger: { ja: ["バーガータワー", "落下そろえ", ["左右に揺れる具材をタッチで落として積もう", "はみ出た部分は切り落とされます", "全部なくなったら終了 — 最大16段"]], en: ["Burger Tower", "Drop & align", ["Tap to drop the swinging ingredients", "Overhanging parts get chopped off", "Run out of width and it's over — up to 16 layers"]] },
-  bamboo: { ja: ["無限竹切り", "拍子切り", ["どこまでも伸びる竹の節が", "ノコギリの線に来た瞬間にタッチで切る！", "パンダがしがみついた節は切っちゃダメ！"]], en: ["Infinite Bamboo Chop", "Beat cutting", ["The bamboo grows forever — when a joint", "hits the saw line, tap to chop!", "Never chop a joint with a panda hanging on!"]] },
+  bamboo: { ja: ["無限竹のぼり", "左右判断", ["パンダが終わりのない竹を登ります — 左・右を押してその側へ1節ずつ！", "枝がある側に登るとゴツン！（ライフ3）", "体力はだんだん速く減ります — 登り続けて回復 · PC: ← → または A D"]], en: ["Endless Bamboo Climb", "Left/right decisions", ["The panda climbs endless bamboo — tap left or right to climb one joint on that side!", "Climb into a branch and BONK! (3 lives)", "Stamina drains faster and faster — keep climbing to refill · PC: ← → or A D"]] },
   nosehair: { ja: ["白い鼻毛抜き", "選んで押す", ["鼻の穴から出てきた白い鼻毛だけをスポッと！", "黒い鼻毛を抜くと「痛っ！」で減点", "20秒間でできるだけたくさん"]], en: ["White Nose-Hair Pluck", "Pick & press", ["Pluck only the WHITE nose hairs poking out!", "Pull a black one and it's \"OUCH!\" — penalty", "As many as you can in 20 seconds"]] },
   library: { ja: ["図書館でおなら", "空気読み反応", ["司書さんが後ろを向いたらすぐタッチでプッ！", "見られている時にすると、バレます", "首だけピクッとする「フェイント」にだまされないで"]], en: ["Library Toot", "Read-the-room reaction", ["When the librarian turns away, tap — TOOT!", "Do it while she's watching and you're busted", "Don't fall for the little head-twitch fake"]] },
   elevator: { ja: ["エレベーター連打", "順番探し", ["おじさんが走ってくる！ドアが閉まる前に", "階ボタンを1から順番に押して（3回）", "間違えると0.5秒ペナルティ"]], en: ["Elevator Panic", "Number hunt", ["A guy is running for the elevator! Before the doors close,", "press the floor buttons from 1 in order (3 rounds)", "Wrong button = 0.5s penalty"]] },
+  tissue: { ja: ["ティッシュ引きラッシュ", "連打速度", ["10秒間でティッシュをできるだけたくさん引こう！", "1箱40枚 — なくなると新しい箱に替わる間ちょっと止まります", "PC: スペースキー・クリック・モバイル: 大きなボタン2つを交互に"]], en: ["Tissue Rush", "Tap speed", ["Pull out as many tissues as you can in 10 seconds!", "40 per box — when it's empty you pause briefly for a new box", "PC: Space bar or click · Mobile: alternate the two big buttons"]] },
   ramen: { ja: ["ラーメンの水加減", "量の調節", ["押している間、水が出ます — 蛇口の勢いがドバドバ・チョロチョロ変わります", "鍋・カップ麺・長靴・洗面器、器ごとに水位の上がり方が違います", "離しても少し流れます — 線ぴったりで高得点（4回）"]], en: ["Ramen Water Line", "Amount control", ["Water pours while you hold — the tap gushes and trickles", "Pot, cup noodles, rubber boot, washbasin: each fills differently", "A little more flows after you let go — hit the line for top points (4 rounds)"]] },
   radish: { ja: ["チキン大根キャッチ", "受けてよける", ["落ちてくるチキン大根をお皿で受けよう", "骨・青唐辛子はよけて！", "PC: マウス・矢印キー・モバイル: ドラッグで移動"]], en: ["Pickled Radish Catch", "Catch & dodge", ["Catch the falling pickled radish cubes in your bowl", "Dodge the bones and hot peppers!", "PC: mouse or arrow keys · Mobile: drag to move"]] },
 };
@@ -934,10 +999,11 @@ export function lineOf(tid, m = {}, lang = "ko") {
     nohole: m.sec == null ? { ko: `옛 규칙 기록 · 홀인 ${m.holein ?? 0}번`, ja: `旧ルールの記録・ホールイン${m.holein ?? 0}回`, en: `Old-rules record · ${m.holein ?? 0} hole-ins` } : m.dead ? { ko: `${m.sec}초 만에 홀인 3번`, ja: `${m.sec}秒でホールイン3回`, en: `3 hole-ins at ${m.sec}s` } : m.sec >= 29.5 ? { ko: `30초 완주 · 홀인 ${m.hits}번`, ja: `30秒完走・ホールイン${m.hits}回`, en: `Survived 30s · ${m.hits} hole-ins` } : { ko: `${m.sec}초에서 중단`, ja: `${m.sec}秒で中断`, en: `Stopped at ${m.sec}s` },
     lever: m.span ? { ko: `${m.span}개까지 기억`, ja: `${m.span}本まで記憶`, en: `Remembered ${m.span} levers` } : { ko: "기억 실패", ja: "記憶失敗", en: "Memory failed" },
     burger: { ko: `${m.n}층 · 퍼펙트 ${m.perfect}번`, ja: `${m.n}段・パーフェクト${m.perfect}回`, en: `${m.n} layers · ${m.perfect} perfect` },
-    bamboo: { ko: `퍼펙트 ${m.pf} · 미스 ${m.miss} · 판다 ${m.panda}`, ja: `パーフェクト${m.pf}・ミス${m.miss}・パンダ${m.panda}`, en: `${m.pf} perfect · ${m.miss} miss · ${m.panda} panda` },
+    bamboo: m.h == null ? { ko: `옛 규칙 기록`, ja: `旧ルールの記録`, en: `Old-rules record` } : { ko: `${m.h}마디 · 쿵 ${m.hits}번`, ja: `${m.h}節・ゴツン${m.hits}回`, en: `${m.h} joints · ${m.hits} bonks` },
     nosehair: { ko: `흰 코털 ${m.hit}/${m.of} · 아야 ${m.ouch}번`, ja: `白い鼻毛${m.hit}/${m.of}・痛っ${m.ouch}回`, en: `${m.hit}/${m.of} white hairs · ${m.ouch} ouch` },
     library: m.med ? { ko: `평균 ${m.med}ms · 들킴 ${m.comm}번`, ja: `平均${m.med}ms・バレた${m.comm}回`, en: `Avg ${m.med}ms · busted ${m.comm}x` } : { ko: "측정 불가", ja: "測定不能", en: "No reading" },
     elevator: m.done ? { ko: `${m.done}/3판 · 버튼당 ${m.avg}ms`, ja: `${m.done}/3回・1ボタン${m.avg}ms`, en: `${m.done}/3 rounds · ${m.avg}ms per button` } : { ko: "문이 닫혔습니다", ja: "ドアが閉まりました", en: "The doors closed" },
+    tissue: { ko: `휴지 ${m.n}장 · 초당 ${m.tps}장`, ja: `ティッシュ${m.n}枚・毎秒${m.tps}枚`, en: `${m.n} tissues · ${m.tps}/s` },
     ramen: { ko: `딱 맞춤 ${m.perfect}번 · 넘침 ${m.over}번`, ja: `ぴったり${m.perfect}回・あふれ${m.over}回`, en: `${m.perfect} perfect · ${m.over} overflow` },
     radish: { ko: `치킨무 ${m.got}/${m.of} · 꽝 ${m.bad}`, ja: `チキン大根${m.got}/${m.of}・ハズレ${m.bad}`, en: `${m.got}/${m.of} radish · ${m.bad} bad` },
   }[tid];
@@ -974,16 +1040,18 @@ const DX_TEST = {
   nohole: { hi: { ko: ["골프공 회피 달인", "도망치는 구멍 증후군", "그린 위의 닌자 체질"], ja: ["ゴルフボール回避の達人", "逃げる穴症候群", "グリーン上の忍者体質"], en: ["Golf Ball Dodging Master", "Runaway Hole Syndrome", "Ninja-on-the-Green Constitution"] }, lo: { ko: ["골프공 자석 홀 증후군", "본능적 홀인원 체질", "공 수집형 구멍"], ja: ["ゴルフボール磁石ホール症候群", "本能的ホールインワン体質", "ボール収集型の穴"], en: ["Golf Ball Magnet Hole", "Instinctive Hole-in-One Constitution", "Ball-collecting Hole"] } },
   lever: { hi: { ko: ["지하 미궁 내비게이션", "레버 순서 사진 기억", "거꾸로도 외우는 뇌"], ja: ["地下迷宮ナビゲーション", "レバー順の写真記憶", "逆からでも覚える脳"], en: ["Underground Maze Navigator", "Photographic Lever Memory", "Remembers It Backward Too"] }, lo: { ko: ["지하 3층 미아 증후군", "레버 아무거나 당김증", "거꾸로 모드 대혼란"], ja: ["地下3階迷子症候群", "レバー適当に引く症", "逆モード大混乱"], en: ["Lost-on-B3 Syndrome", "Pull-Any-Lever Disorder", "Reverse-mode Meltdown"] } },
   burger: { hi: { ko: ["수제버거 장인 체질", "피사의 사탑 교정사", "패티 수직 정렬 강박"], ja: ["手作りバーガー職人体質", "ピサの斜塔矯正師", "パティ垂直整列強迫"], en: ["Artisan Burger Constitution", "Leaning-Tower Corrector", "Patty Alignment Compulsion"] }, lo: { ko: ["버거 붕괴 유발자", "양상추 낙하 증후군", "삐뚤빼뚤 탑 건축가"], ja: ["バーガー崩壊誘発者", "レタス落下症候群", "ガタガタタワー建築家"], en: ["Burger Collapse Instigator", "Falling Lettuce Syndrome", "Wobbly Tower Architect"] } },
-  bamboo: { hi: { ko: ["죽림칠현 리듬 체질", "대나무 마디 감지 센서", "판다 보호 협회 회원"], ja: ["竹林の七賢リズム体質", "竹の節センサー", "パンダ保護協会会員"], en: ["Bamboo Sage Rhythm", "Bamboo Joint Sensor", "Panda Protection Society Member"] }, lo: { ko: ["판다 위협범 증후군", "대나무 헛손질 체질", "마디 박자 엇갈림증"], ja: ["パンダ脅迫犯症候群", "竹スカ振り体質", "節のビートずれ症"], en: ["Panda Endangerment Syndrome", "Bamboo Air-chop Constitution", "Off-beat Joint Disorder"] } },
+  bamboo: { hi: { ko: ["판다 등반 국가대표", "대나무 꼭대기 정복자", "가지 회피 본능 체질"], ja: ["パンダ登攀日本代表級", "竹のてっぺん征服者", "枝よけ本能体質"], en: ["National Panda Climbing Team", "Bamboo Summit Conqueror", "Branch-dodging Instinct"] }, lo: { ko: ["가지 박치기 상습범", "대나무 1층 거주자", "판다 혹 증후군"], ja: ["枝に頭突きの常習犯", "竹の1階住まい", "パンダたんこぶ症候群"], en: ["Serial Branch Headbutter", "Bamboo Ground-floor Resident", "Panda Bump Syndrome"] } },
   nosehair: { hi: { ko: ["코털 감별사 1급", "흰 털 저격 본능", "족집게 신의 손"], ja: ["鼻毛鑑定士1級", "白毛スナイプ本能", "毛抜きの神の手"], en: ["Certified Nose-hair Appraiser", "White-hair Sniping Instinct", "Tweezers of God"] }, lo: { ko: ["아무 털이나 뽑음증", "코털 색맹 증후군", "아야 유발 상습범"], ja: ["どの毛でも抜く症", "鼻毛色覚異常症候群", "痛っ誘発の常習犯"], en: ["Plucks-Any-Hair Disorder", "Nose-hair Color Blindness", "Repeat OUCH Offender"] } },
   library: { hi: { ko: ["눈치 9단 방귀 장인", "무소음 타이밍 천재", "사서 뒷모습 감지 센서"], ja: ["空気読み9段おなら職人", "無音タイミングの天才", "司書の背中センサー"], en: ["9th-dan Stealth Tooter", "Silent Timing Genius", "Librarian-back Sensor"] }, lo: { ko: ["방귀 들킴 상습범", "눈치 로딩 지연증", "페이크에 속는 엉덩이"], ja: ["おならバレ常習犯", "空気読みロード遅延症", "フェイントにだまされるお尻"], en: ["Serial Toot Getter-caught", "Room-reading Lag", "Fooled-by-the-Fake Rear End"] } },
   elevator: { hi: { ko: ["엘리베이터 지배자", "닫힘 버튼 학살자", "숫자 찾기 레이더"], ja: ["エレベーター支配者", "閉ボタン虐殺者", "数字探しレーダー"], en: ["Elevator Overlord", "Door-close Button Destroyer", "Number-hunting Radar"] }, lo: { ko: ["문 닫혀서 계단행 증후군", "층 버튼 미아증", "아저씨 기다려주기 체질"], ja: ["ドアが閉まって階段行き症候群", "階ボタン迷子症", "おじさんを待ってあげる体質"], en: ["Doors-closed-take-the-stairs Syndrome", "Lost-among-Floor-Buttons", "Holds-the-Door-for-Uncles Constitution"] } },
+  tissue: { hi: { ko: ["휴지 공장 폐업 유발자", "광속 콧물 대비 체질", "티슈 상자 파괴 증후군"], ja: ["ティッシュ工場倒産誘発者", "光速鼻水対策体質", "ティッシュ箱破壊症候群"], en: ["Tissue Factory Bankrupter", "Lightning Runny-Nose Responder", "Tissue Box Destruction Syndrome"] }, lo: { ko: ["한 장씩 아껴 쓰는 체질", "휴지 뽑기 절전 모드", "콧물보다 느린 손"], ja: ["1枚ずつ大事に使う体質", "ティッシュ引き省電力モード", "鼻水より遅い手"], en: ["One-Sheet-at-a-Time Saver", "Tissue-pulling Power-save Mode", "Hands Slower Than a Runny Nose"] } },
   ramen: { hi: { ko: ["라면 물 계량컵 인간", "550ml 절대 감각", "분식집 사장 체질"], ja: ["ラーメン水の計量カップ人間", "550ml絶対感覚", "屋台の店主体質"], en: ["Human Measuring Cup", "Perfect 550ml Sense", "Snack-bar Owner Constitution"] }, lo: { ko: ["한강 라면 증후군", "짜디짠 라면 체질", "물 조절 포기 선언"], ja: ["スープ大洪水症候群", "しょっぱすぎラーメン体質", "水加減あきらめ宣言"], en: ["Ramen Flood Syndrome", "Way-too-salty Constitution", "Gave Up on Water Levels"] } },
   radish: { hi: { ko: ["치킨무 수호천사", "그릇 무빙 장인", "뼈다귀 회피 본능"], ja: ["チキン大根の守護天使", "お皿ムーブ職人", "骨よけ本能"], en: ["Guardian Angel of Radish", "Bowl Movement Artisan", "Bone-dodging Instinct"] }, lo: { ko: ["청양고추 수집가", "치킨무 바닥 투하범", "뼈다귀 자석 그릇"], ja: ["青唐辛子コレクター", "チキン大根床落とし犯", "骨マグネット皿"], en: ["Hot Pepper Collector", "Radish-on-the-Floor Offender", "Bone-magnet Bowl"] } },
 };
 const DX_COMBO = [
   [(c) => c.has("library", "nosehair") && c.s.library >= 78 && c.s.nosehair <= 45, 70, { ko: ["눈치는 빠른데 손은 느린 증후군"], ja: ["空気は読めるのに手が遅い症候群"], en: ["Fast Read, Slow Hands Syndrome"] }],
   [(c) => c.has("library", "nosehair") && c.s.nosehair >= 78 && c.s.library <= 45, 70, { ko: ["손은 빠른데 눈치 없는 증후군"], ja: ["手は速いのに空気が読めない症候群"], en: ["Fast Hands, Zero Room-reading"] }],
+  [(c) => c.has("tissue", "nosehair") && c.s.tissue >= 80 && c.s.nosehair >= 80, 70, { ko: ["코 관리 풀코스 증후군"], ja: ["鼻ケアフルコース症候群"], en: ["Full-course Nose Care Syndrome"] }],
   [(c) => c.has("hair", "ramen") && c.s.hair >= 78 && c.s.ramen >= 78, 72, { ko: ["인간 정밀 저울 증후군"], ja: ["人間精密はかり症候群"], en: ["Human Precision Scale Syndrome"] }],
   [(c) => c.has("nohole", "radish") && c.s.nohole >= 80 && c.s.radish >= 80, 70, { ko: ["피할 건 피하고 받을 건 받는 체질"], ja: ["よけるものはよけ、受けるものは受ける体質"], en: ["Dodge-What-You-Must, Catch-What-You-Can"] }],
   [(c) => c.has("burger", "bamboo") && c.s.burger >= 80 && c.s.bamboo >= 80, 68, { ko: ["주방 타이밍 귀신"], ja: ["キッチンのタイミングの鬼"], en: ["Kitchen Timing Demon"] }],
@@ -1026,10 +1094,11 @@ const BEST_TXT = {
   nohole: { ko: ["30초 동안 홀인 {hits}번. 골프공들이 당신을 찾다가 지쳤습니다.", "아슬아슬하게 스친 공이 {near}번. 골프장 관리인이 기절했습니다."], ja: ["30秒間でホールイン{hits}回。ゴルフボールたちはあなたを探し疲れました。", "ギリギリでかすめたボール{near}回。グリーンキーパーが気絶しました。"], en: ["Only {hits} hole-ins in 30 seconds. The balls got tired of chasing you.", "{near} close shaves. The greenskeeper fainted."] },
   lever: { ko: ["레버 {span}개 순서를 기억했습니다. 지하 100층에서도 길을 잃지 않겠습니다.", "거꾸로 모드도 {rev}번 성공. 뇌가 되감기 기능을 지원합니다."], ja: ["レバー{span}本の順番を記憶。地下100階でも迷わないでしょう。", "逆モードも{rev}回成功。脳が巻き戻し機能に対応しています。"], en: ["Remembered {span} levers in order. You won't get lost even on B100.", "{rev} reverse rounds cleared. Your brain supports rewind."] },
   burger: { ko: ["버거 {n}층 완성. 입이 안 들어가는 건 손님 사정입니다.", "퍼펙트 정렬 {perfect}번. 패티들이 자로 잰 듯 줄을 섰습니다."], ja: ["バーガー{n}段完成。口に入らないのはお客様の事情です。", "パーフェクト整列{perfect}回。パティが定規で測ったように並びました。"], en: ["A {n}-layer burger. Whether it fits in a mouth is the customer's problem.", "{perfect} perfect drops. The patties lined up like they were measured with a ruler."] },
-  bamboo: { ko: ["퍼펙트 썰기 {pf}번. 대나무가 자라는 속도보다 손이 빠릅니다.", "판다를 지켜 낸 착한 톱질입니다. 판다 협회에서 감사장이 왔습니다."], ja: ["パーフェクト切り{pf}回。竹が伸びる速度より手が速いです。", "パンダを守り抜いた優しいノコギリさばき。パンダ協会から感謝状が届きました。"], en: ["{pf} perfect chops. Your hands outpace the bamboo.", "A kind saw that spared the pandas. The Panda Society sent a thank-you letter."] },
+  bamboo: { ko: ["대나무 {h}마디 등반. 판다들이 당신을 우러러봅니다.", "쿵 {hits}번만으로 {h}마디. 가지가 당신을 피해 자랐습니다."], ja: ["竹を{h}節登りました。パンダたちが見上げています。", "ゴツン{hits}回だけで{h}節。枝のほうがよけて生えました。"], en: ["You climbed {h} joints. The pandas look up to you.", "{h} joints with only {hits} bonks. The branches grew around you."] },
   nosehair: { ko: ["흰 코털 {hit}가닥 제거. 코가 10년 젊어졌습니다.", "평균 {med}ms 만에 쏙. 족집게가 손의 일부입니다."], ja: ["白い鼻毛を{hit}本除去。鼻が10歳若返りました。", "平均{med}msでスポッ。毛抜きが手の一部です。"], en: ["{hit} white nose hairs removed. Your nose is 10 years younger.", "Plucked in {med}ms on average. The tweezers are part of your hand."] },
   library: { ko: ["사서가 돌아선 지 {med}ms 만에 뿡. 아무도 눈치채지 못했습니다.", "들킨 횟수 {comm}번. 도서관의 조용한 암살자입니다."], ja: ["司書が振り向いて{med}msでプッ。誰も気づきませんでした。", "バレた回数{comm}回。図書館の静かな暗殺者です。"], en: ["Tooted {med}ms after she turned. No one suspected a thing.", "Busted only {comm} times. The silent assassin of the library."] },
   elevator: { ko: ["버튼 하나에 {avg}ms. 엘리베이터 문이 당신을 기다렸습니다.", "숫자 버튼 찾기 {done}판 성공. 아저씨가 계단으로 갔습니다."], ja: ["ボタン1つに{avg}ms。エレベーターのドアがあなたを待ちました。", "数字ボタン探し{done}回成功。おじさんは階段で行きました。"], en: ["{avg}ms per button. The elevator doors waited for YOU.", "{done} rounds cleared. The running uncle had to take the stairs."] },
+  tissue: { ko: ["10초에 휴지 {n}장. 휴지 회사 주가가 올랐습니다.", "초당 {tps}장 — 감기 걸려도 걱정 없는 손입니다."], ja: ["10秒でティッシュ{n}枚。ティッシュ会社の株価が上がりました。", "毎秒{tps}枚 — 風邪をひいても安心の手です。"], en: ["{n} tissues in 10 seconds. Tissue company stocks just went up.", "{tps} per second — your hands are ready for any cold."] },
   ramen: { ko: ["물 높이 딱 맞춤 {perfect}번. 계량컵이 실직했습니다.", "눈대중이 저울보다 정확합니다. 라면 맛이 보장된 손입니다."], ja: ["水位ぴったり{perfect}回。計量カップが失業しました。", "目分量がはかりより正確。ラーメンの味が保証された手です。"], en: ["{perfect} perfect water lines. Measuring cups are out of a job.", "Your eyeball beats a scale. Your ramen is guaranteed delicious."] },
   radish: { ko: ["치킨무 {got}개 구출. 치킨 먹을 자격이 충분합니다.", "꽝은 {bad}개뿐. 그릇이 뼈다귀를 알아서 피합니다."], ja: ["チキン大根{got}個救出。チキンを食べる資格は十分です。", "ハズレは{bad}個だけ。お皿が勝手に骨をよけます。"], en: ["Rescued {got} radish cubes. You've earned your fried chicken.", "Only {bad} bad catches. Your bowl dodges bones on its own."] },
 };
@@ -1041,10 +1110,11 @@ const WORST_TXT = {
   nohole: { ko: ["다만 {sec}초 만에 공 3개가 쏙쏙쏙. 홀이 공을 너무 좋아합니다.", "홀인 금지 골프에서 홀인을 너무 많이 하셨습니다."], ja: ["ただし{sec}秒でボールが3つスポスポスポ。ホールがボールを好きすぎます。", "ホールイン禁止ゴルフで、ホールインしすぎました。"], en: ["That said, three balls dropped in by {sec}s. Your hole loves balls a little too much.", "Too many hole-ins in No Hole-in-One Golf."] },
   lever: { ko: ["다만 레버 기억은 {span}개에서 멈췄습니다. 지하 3층에서 구조 요청이 왔습니다.", "거꾸로 모드에서 뇌가 잠시 역주행했습니다."], ja: ["ただしレバー記憶は{span}本で止まりました。地下3階から救助要請が来ています。", "逆モードで脳が一時逆走しました。"], en: ["That said, your lever memory stopped at {span}. A rescue call came from B3.", "Your brain briefly drove the wrong way in reverse mode."] },
   burger: { ko: ["다만 버거가 {n}층에서 무너졌습니다. 소스가 바닥을 장식했습니다.", "버거 탑이 피사의 사탑보다 더 기울었습니다."], ja: ["ただしバーガーは{n}段で崩れました。ソースが床を飾りました。", "バーガータワーがピサの斜塔より傾きました。"], en: ["That said, the burger collapsed at {n} layers. The sauce decorated the floor.", "Your burger tower leaned harder than Pisa."] },
-  bamboo: { ko: ["다만 판다가 {panda}번 위협받았습니다. 판다 협회에서 경고장이 왔습니다.", "대나무 마디를 {miss}번 그냥 보냈습니다. 대나무가 하늘까지 자랐습니다."], ja: ["ただしパンダが{panda}回危険にさらされました。パンダ協会から警告状が届きました。", "竹の節を{miss}回見送りました。竹が天まで伸びました。"], en: ["That said, pandas were endangered {panda} times. The Panda Society sent a warning.", "You let {miss} joints slip by. The bamboo reached the sky."] },
+  bamboo: { ko: ["다만 {h}마디에서 멈췄습니다. 판다는 아직 땅이 그립습니다.", "대나무 오르기에서 가지에 {hits}번 박치기했습니다."], ja: ["ただし{h}節で止まりました。パンダはまだ地面が恋しいようです。", "竹のぼりで枝に{hits}回頭突きしました。"], en: ["That said, you stopped at {h} joints. The panda still misses the ground.", "You headbutted branches {hits} times on the climb."] },
   nosehair: { ko: ["다만 검은 코털을 {ouch}번 뽑아 '아야!'가 울려 퍼졌습니다.", "흰 코털이 {of}가닥 중 {hit}가닥만 뽑혔습니다. 코가 여전히 할아버지입니다."], ja: ["ただし黒い鼻毛を{ouch}回抜き、「痛っ！」が響き渡りました。", "白い鼻毛は{of}本中{hit}本だけ。鼻はまだおじいちゃんです。"], en: ["That said, you yanked {ouch} black hairs — the OUCHes echoed.", "Only {hit} of {of} white hairs. Your nose is still a grandpa."] },
   library: { ko: ["다만 {comm}번 들켜서 도서관 출입 정지 위기입니다.", "사서가 돌아선 걸 {med}ms 뒤에야 알아챘습니다. 기회가 이미 지나갔습니다."], ja: ["ただし{comm}回バレて、図書館出入り禁止の危機です。", "司書が振り向いたことに気づいたのは{med}ms後。チャンスはもう過ぎました。"], en: ["That said, you got caught {comm} times — library ban incoming.", "You noticed she turned only {med}ms later. The moment had passed."] },
   elevator: { ko: ["다만 틀린 버튼 {wrong}번. 엘리베이터가 모든 층에 섭니다.", "엘리베이터 문이 아저씨 얼굴 앞에서 다시 열렸습니다."], ja: ["ただし間違いボタン{wrong}回。エレベーターが全階に止まります。", "エレベーターのドアがおじさんの目の前で再び開きました。"], en: ["That said, {wrong} wrong buttons. The elevator now stops at every floor.", "The doors reopened right in front of the uncle's face."] },
+  tissue: { ko: ["다만 휴지는 {n}장뿐. 콧물이 먼저 떨어지겠습니다.", "휴지 뽑기에서 손가락이 아직 잠에서 덜 깼습니다."], ja: ["ただしティッシュは{n}枚だけ。鼻水が先に垂れそうです。", "ティッシュ引きで指がまだ寝ぼけていました。"], en: ["That said, only {n} tissues — the drip will win this race.", "Your fingers were still half asleep for the tissue rush."] },
   ramen: { ko: ["다만 라면이 {over}번 넘쳤습니다. 오늘 메뉴는 라면 수프 국입니다.", "물 조절 검사에서 한강 라면이 탄생했습니다."], ja: ["ただしラーメンが{over}回あふれました。今日のメニューはラーメンスープ鍋です。", "水加減検査で、スープの海ラーメンが誕生しました。"], en: ["That said, the pot overflowed {over} times. Today's special: ramen soup lake.", "The water test produced a ramen swimming pool."] },
   radish: { ko: ["다만 뼈다귀·고추를 {bad}개 받았습니다. 치킨무 그릇이 위험물 보관함이 됐습니다.", "치킨무가 {of}개 중 {got}개만 살아남았습니다."], ja: ["ただし骨・唐辛子を{bad}個受けました。チキン大根の皿が危険物入れになりました。", "チキン大根は{of}個中{got}個しか生き残れませんでした。"], en: ["That said, you caught {bad} bones and peppers. Your radish bowl is now a hazmat bin.", "Only {got} of {of} radish cubes survived."] },
 };
@@ -1098,10 +1168,11 @@ const HIGHLIGHT = {
   nohole: (m) => !m.dead && m.hits === 0 ? [0, 25] : m.dead && m.sec < 12 ? [1, -(12 - m.sec)] : null,
   lever: (m) => m.span >= 8 ? [0, m.span * 2] : m.span <= 3 ? [1, -6] : null,
   burger: (m) => m.n >= 16 ? [0, 22 + m.perfect] : m.n <= 4 ? [1, -(6 - m.n) * 3] : null,
-  bamboo: (m) => m.miss === 0 && m.panda === 0 ? [0, 24] : m.panda >= 2 ? [1, -m.panda * 5] : null,
+  bamboo: (m) => m.h >= 110 ? [0, m.h / 5] : m.h != null && m.h <= 20 ? [1, -8] : null,
   nosehair: (m) => m.of && m.hit >= m.of * 0.9 ? [0, m.hit] : m.ouch >= 4 ? [1, -m.ouch * 3] : null,
   library: (m) => m.comm === 0 && m.omit === 0 && m.med ? [0, 15 + Math.max(0, (400 - m.med) / 20)] : m.comm >= 3 ? [1, -m.comm * 4] : null,
   elevator: (m) => m.avg && m.avg <= 450 && m.done === 3 ? [0, (700 - m.avg) / 12] : m.done === 0 ? [1, -12] : null,
+  tissue: (m) => m.tps >= 10 ? [0, m.tps * 2] : m.tps && m.tps <= 4 ? [1, -m.tps] : null,
   ramen: (m) => m.perfect >= 2 ? [0, m.perfect * 7] : m.over >= 1 ? [1, -m.over * 6] : null,
   radish: (m) => m.of && m.got >= m.of * 0.9 && m.bad === 0 ? [0, 22] : m.bad >= 4 ? [1, -m.bad * 3] : null,
 };
@@ -1113,10 +1184,11 @@ const HL_TX = {
   nohole: { ko: ["골프공 30초 무피격 완주", "{sec}초 만에 홀인 3번"], ja: ["ゴルフボール30秒ノーダメージ完走", "{sec}秒でホールイン3回"], en: ["30s with zero hole-ins", "3 hole-ins by {sec}s"] },
   lever: { ko: ["레버 {span}개 순서 완벽 기억", "레버 {span}개에서 길 잃음"], ja: ["レバー{span}本の順番を完璧に記憶", "レバー{span}本で迷子"], en: ["Perfectly recalled {span} levers", "Got lost at {span} levers"] },
   burger: { ko: ["버거 16층 완공 (퍼펙트 {perfect})", "버거 {n}층에서 붕괴"], ja: ["バーガー16段完成（パーフェクト{perfect}）", "バーガー{n}段で崩壊"], en: ["16-layer burger complete ({perfect} perfect)", "Burger collapsed at {n} layers"] },
-  bamboo: { ko: ["대나무 미스 0 · 판다 무사", "판다 {panda}마리 위협"], ja: ["竹ミス0・パンダ無事", "パンダ{panda}匹を脅かした"], en: ["Zero misses · every panda safe", "Endangered {panda} pandas"] },
+  bamboo: { ko: ["대나무 {h}마디 등반", "{h}마디에서 추락"], ja: ["竹{h}節登頂", "{h}節で落下"], en: ["Climbed {h} bamboo joints", "Fell at {h} joints"] },
   nosehair: { ko: ["흰 코털 {hit}/{of} 싹쓸이", "검은 코털 {ouch}번 '아야!'"], ja: ["白い鼻毛{hit}/{of}を一掃", "黒い鼻毛で{ouch}回「痛っ！」"], en: ["Swept {hit}/{of} white nose hairs", "{ouch} black-hair OUCHes"] },
   library: { ko: ["방귀 한 번도 안 들킴 ({med}ms)", "도서관에서 {comm}번 들킴"], ja: ["おなら一度もバレず（{med}ms）", "図書館で{comm}回バレた"], en: ["Never caught tooting ({med}ms)", "Caught {comm} times in the library"] },
   elevator: { ko: ["버튼당 {avg}ms 광클", "엘리베이터 문 3번 다 닫힘"], ja: ["1ボタン{avg}msの連打", "エレベーターのドアが3回とも閉まった"], en: ["{avg}ms per button", "The doors closed all 3 times"] },
+  tissue: { ko: ["10초에 휴지 {n}장 (초당 {tps}장)", "휴지 {n}장 (절전 모드)"], ja: ["10秒でティッシュ{n}枚（毎秒{tps}枚）", "ティッシュ{n}枚（省電力モード）"], en: ["{n} tissues in 10s ({tps}/s)", "Only {n} tissues (power-save mode)"] },
   ramen: { ko: ["라면 물 딱 맞춤 {perfect}번", "라면 {over}번 넘침"], ja: ["ラーメンの水ぴったり{perfect}回", "ラーメン{over}回あふれ"], en: ["{perfect} perfect ramen water lines", "Ramen overflowed {over}x"] },
   radish: { ko: ["치킨무 {got}/{of} 무사 구출", "뼈다귀·고추 {bad}개 수집"], ja: ["チキン大根{got}/{of}を無事救出", "骨・唐辛子を{bad}個コレクション"], en: ["Rescued {got}/{of} radish cubes", "Collected {bad} bones & peppers"] },
 };

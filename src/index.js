@@ -34,6 +34,9 @@ import { registerClinicBroadcast as registerClinic2Broadcast } from "./clinic2-b
 import { registerIq, memberProfile as iqMemberProfile } from "./iq.js";
 import { registerIqMulti } from "./iq-multi.js";
 import { registerIqBroadcast } from "./iq-broadcast.js";
+import { registerIq as registerIq2, memberProfile as iq2MemberProfile } from "./iq2.js";
+import { registerIqMulti as registerIq2Multi } from "./iq2-multi.js";
+import { registerIqBroadcast as registerIq2Broadcast } from "./iq2-broadcast.js";
 import { registerAbility } from "./ability.js";
 import { registerZombie } from "./zom.js";
 import { registerBungeo } from "./bb.js";
@@ -11303,6 +11306,10 @@ registerClinic2Broadcast(io, supabaseAdmin, app, { memberProfile: clinic2MemberP
 registerIq(io, supabaseAdmin, app, { getOptionalUser });
 registerIqMulti(io, supabaseAdmin);
 registerIqBroadcast(io, supabaseAdmin, app, { memberProfile: iqMemberProfile });
+// 플듀 IQ 테스트 진단소 2탄: 지옥 난이도 — iq2:* / iqm2:* / iq2:bc:* + /iq2/* REST (1탄과 같은 구조, 새 퍼즐 24종)
+registerIq2(io, supabaseAdmin, app, { getOptionalUser });
+registerIq2Multi(io, supabaseAdmin);
+registerIq2Broadcast(io, supabaseAdmin, app, { memberProfile: iq2MemberProfile });
 registerZombie(io, supabaseAdmin, app, { getOptionalUser });
 registerBungeo(io, supabaseAdmin, app, { getOptionalUser });
 registerNunchi(io, supabaseAdmin, app, { getOptionalUser });

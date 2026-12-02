@@ -182,6 +182,17 @@ export function registerLingoBroadcast(io, supabaseAdmin, app) {
     on("lgb:hideNicks", (p, reply) => { const b = myBc(p.id); if (!b) return reply({ ok: false, error: "NOT_HOST" }); b.hideNicks = !!p.on; if (b.board) b.board = boardOf(b); emitState(io, b, true); reply({ ok: true }); });
   });
   if (!app) return;
+  // 방송 대항전 랭킹: 마감된 방송 중 참여 10명 이상, 시청자 평균 순 (IQ·에이징커브와 같은 방식)
+  app.get("/lingo/bc-ranking", async (req, res) => {
+    try {
+      if (!sb) return res.json({ ok: true, minCount: 3, rows: [] });
+      const { data, error } = await sb.from("lingo_broadcasts").select("id, title, streamer_nick, summary, finished_at").eq("status", "final").order("finished_at", { ascending: false }).limit(300);
+      if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
+      const rows = (data || []).map((r) => ({ id: r.id, title: r.title || r.summary?.title || "", streamer: r.streamer_nick, count: Number(r.summary?.players) || 0, score: Number(r.summary?.avg), label: [r.summary?.lang, r.summary?.diff].filter(Boolean).join(' · ') || null, at: r.finished_at }))
+        .filter((r) => r.count >= 10 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
+      res.json({ ok: true, minCount: 10, rows });
+    } catch (e) { console.error("[lingo bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
+  });
   app.get("/lingo/bc/:id", async (req, res) => {
     const id = String(req.params.id || "").slice(0, 12), b = BC.get(id);
     if (b) return res.json({ ok: true, live: b.phase !== "final", title: b.title, nick: b.nick, lang: b.lang, diff: b.diff, final: b.final, viewers: b.viewers.size });

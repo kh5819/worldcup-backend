@@ -18,7 +18,7 @@ export function registerAbility(io, supabaseAdmin) {
     });
     // ---------- 플듀 종합 능력 프로필: 세 진단소 결과를 내 것만 모아서 ----------
     on("ability:overview", async (_p, reply) => {
-      const out = { ok: true, isGuest: !!me.isGuest, clinic: null, clinic2: null, iq: null, sense: null, know: null, feel: null, lingo: null, zombie: null, bungeo: null, nunchi: null, rep: null, titles: [] };
+      const out = { ok: true, isGuest: !!me.isGuest, clinic: null, clinic2: null, iq: null, iq2: null, sense: null, know: null, feel: null, lingo: null, zombie: null, bungeo: null, nunchi: null, rep: null, titles: [] };
       if (!sb) return reply(out);
       const mp = await memberProfile(sb, me); out.member = mp;
       try { const { data } = await sb.from("clinic_results").select("id, mode, total, phys, diag, created_at").eq("owner_key", key).order("created_at", { ascending: false }).limit(50);
@@ -28,6 +28,9 @@ export function registerAbility(io, supabaseAdmin) {
         if (data?.length) { const best = [...data].sort((a, b) => b.total - a.total)[0]; out.clinic2 = { count: data.length, latest: { id: data[0].id, mode: data[0].mode, total: data[0].total, phys: data[0].phys, title: data[0].diag?.title || null, at: data[0].created_at }, best: { id: best.id, total: best.total, phys: best.phys, mode: best.mode, title: best.diag?.title || null, at: best.created_at } }; } } catch (e) { console.warn("[ability] clinic2", e?.message); }
       try { const { data } = await sb.from("iq_results").select("id, mode, total, iq, areas, diag, created_at").eq("owner_key", key).order("created_at", { ascending: false }).limit(50);
         if (data?.length) { const best = [...data].sort((a, b) => b.iq - a.iq)[0]; out.iq = { count: data.length, latest: { id: data[0].id, mode: data[0].mode, iq: data[0].iq, total: data[0].total, title: data[0].diag?.title || null, at: data[0].created_at }, best: { id: best.id, iq: best.iq, total: best.total, mode: best.mode, title: best.diag?.title || null, at: best.created_at } }; for (const r of data) for (const t of r.diag?.titles || []) if (t?.name && !out.titles.some((x) => x.name === t.name)) out.titles.push({ name: t.name, from: "iq" }); } } catch (e) { console.warn("[ability] iq", e?.message); }
+      // IQ 2탄 지옥 난이도: 1탄과 같은 방식 (최고 = IQ)
+      try { const { data } = await sb.from("iq2_results").select("id, mode, total, iq, diag, created_at").eq("owner_key", key).order("created_at", { ascending: false }).limit(50);
+        if (data?.length) { const best = [...data].sort((a, b) => b.iq - a.iq)[0]; out.iq2 = { count: data.length, latest: { id: data[0].id, mode: data[0].mode, iq: data[0].iq, total: data[0].total, title: data[0].diag?.title || null, at: data[0].created_at }, best: { id: best.id, iq: best.iq, total: best.total, mode: best.mode, title: best.diag?.title || null, at: best.created_at } }; for (const r of data) for (const t of r.diag?.titles || []) if (t?.name && !out.titles.some((x) => x.name === t.name)) out.titles.push({ name: t.name, from: "iq2" }); } } catch (e) { console.warn("[ability] iq2", e?.message); }
       // 게임 센스: 공식 최고는 의심 기록 제외. 빠른·정밀 점수 척도는 같지만 정밀이 더 정확하다는 표시를 붙임
       try { const { data } = await sb.from("sense_results").select("id, mode, total, tier, style, areas, flagged, created_at").eq("owner_key", key).order("created_at", { ascending: false }).limit(50);
         if (data?.length) { const ok = data.filter((r) => !r.flagged), best = [...(ok.length ? ok : data)].sort((a, b) => b.total - a.total)[0]; const pub = (r) => ({ id: r.id, mode: r.mode, total: r.total, tier: r.tier, style: r.style, areas: r.areas, flagged: !!r.flagged, at: r.created_at }); out.sense = { count: data.length, latest: pub(data[0]), best: pub(best) };
@@ -77,7 +80,7 @@ export function registerAbility(io, supabaseAdmin) {
     // 대표 진단서·대표 칭호: 내 기록만 지정 가능
     on("ability:setRep", async (p, reply) => {
       if (!sb) return reply({ ok: false, error: "NO_DB" });
-      const kind = ["clinic", "clinic2", "iq", "sense", "know", "feel", "lingo", "zombie", "bungeo", "nunchi"].includes(p.kind) ? p.kind : null, id = kind ? String(p.id || "").slice(0, 16) : null;
+      const kind = ["clinic", "clinic2", "iq", "iq2", "sense", "know", "feel", "lingo", "zombie", "bungeo", "nunchi"].includes(p.kind) ? p.kind : null, id = kind ? String(p.id || "").slice(0, 16) : null;
       if (kind) { const { data } = await sb.from(kind === "zombie" ? "zom_results" : kind === "bungeo" ? "bb_results" : kind === "nunchi" ? "nc_results" : `${kind}_results`).select("id").eq("id", id).eq("owner_key", key).maybeSingle(); if (!data) return reply({ ok: false, error: "NOT_MINE" }); }
       const row = { owner_key: key, user_id: me.isGuest ? null : me.id, rep_kind: kind, rep_id: id, rep_title: p.title ? String(p.title).replace(/[<>]/g, "").slice(0, 30) : null, updated_at: new Date().toISOString() };
       const { error } = await sb.from("ability_profiles").upsert(row, { onConflict: "owner_key" });

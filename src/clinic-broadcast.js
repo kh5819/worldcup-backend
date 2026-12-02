@@ -306,6 +306,19 @@ export function registerClinicBroadcast(io, supabaseAdmin, app, { memberProfile 
       res.json({ ok: true, mode: base.mode, minCount: MIN_BATTLE, rows });
     } catch (e) { console.error("[bc/battle]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
+  // 방송 대항전 랭킹: 마감된 방송 중 참여 ${MIN_BATTLE}명 이상, 평균 종합 점수 순 (IQ와 같은 방식)
+  app.get("/clinic/bc-ranking", async (req, res) => {
+    try {
+      const mode = req.query.mode === "full" ? "full" : "quick";
+      if (!SB) return res.json({ ok: true, mode, minCount: MIN_BATTLE, rows: [] });
+      const { data, error } = await SB.from("clinic_broadcasts").select("id, title, streamer_nick, mode, final_stats, finalized_at").eq("status", "final").eq("mode", mode).order("finalized_at", { ascending: false }).limit(300);
+      if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
+      const rows = (data || []).filter((r) => (r.final_stats?.count || 0) >= MIN_BATTLE && r.final_stats?.avgTotal != null)
+        .map((r) => ({ id: r.id, title: r.title, streamer: r.streamer_nick, count: r.final_stats.count, avgTotal: r.final_stats.avgTotal, avgPhys: r.final_stats.avgPhys, medianTotal: r.final_stats.medianTotal, at: r.finalized_at }))
+        .sort((x, y) => y.avgTotal - x.avgTotal || (y.medianTotal ?? 0) - (x.medianTotal ?? 0)).slice(0, 50);
+      res.json({ ok: true, mode, minCount: MIN_BATTLE, rows });
+    } catch (e) { console.error("[clinic bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
+  });
 }
 
 export const _bcTest = { BC, computeStats, finalizeIfDue, GRACE_MS, PLAY_TTL };

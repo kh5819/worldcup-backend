@@ -215,11 +215,11 @@ const emit = (s, ev, p) => new Promise((res) => s.emit(ev, p, res));
     nohole: (s) => { const S = C.golfInit(s), p = []; let x = 0.5, y = 0.5; const lim = s.speed * s.tick / 1000; for (let i = 0; i <= s.dur / s.tick && !S.dead; i++) { const t = i * s.tick; let best = [x, y], bs = -1; for (let k = 0; k <= 16; k++) { const a = k * Math.PI / 8, nx = k === 16 ? x : Math.min(0.95, Math.max(0.05, x + Math.cos(a) * lim)), ny = k === 16 ? y : Math.min(0.95, Math.max(0.05, y + Math.sin(a) * lim)); let m = 9; for (const b of s.B) for (const dt of [0, 150, 300, 500]) { const q = C.golfBallPos(s, b, t + dt); if (q) m = Math.min(m, Math.hypot(q[0] - nx, q[1] - ny) + dt / 4000); } m -= Math.hypot(nx - 0.5, ny - 0.5) * 0.05; if (m > bs) { bs = m; best = [nx, ny]; } } x = Math.round(best[0] * 1000) / 1000; y = Math.round(best[1] * 1000) / 1000; p.push([x, y]); C.golfStep(s, S, i, x, y); } return { p }; },
     lever: (s) => ({ r: s.seqs.map((q) => ({ k: q.rev ? [...q.s].reverse() : q.s, ms: 400 * q.s.length })) }),
     burger: (s) => { const t = []; for (let i = 0; i < 16; i++) { const sim = C.burgerSim(s, t); let b = sim.nextAt, bd = 9; for (let ms = 0; ms < 3000; ms += 2) { const d = Math.abs(C.burgerSwingX(s, i, ms) - sim.top.x); if (d < bd) { bd = d; b = sim.nextAt + ms; } } t.push(b); } return { t }; },
-    bamboo: (s) => ({ t: s.nodes.filter((n) => !n.p).map((n, i) => n.t + (i % 3) * 7) }),
+    bamboo: (s) => { const c = []; let t = 300; for (let i = 0; i < 160 && t < s.dur; i++) { const h = C.climbReplay(s, c).h; c.push([t, s.br[h + 1] === -1 ? 1 : -1]); t += 150 + (i % 4) * 9; } return { c }; },
     nosehair: (s) => ({ t: s.hairs.filter((h) => h.w).map((h, i) => [h.at + 330 + (i % 5) * 23, h.slot]) }),
     library: (s) => ({ t: s.trials.filter((t) => t.go).map((t, i) => t.at + 260 + (i % 4) * 19) }),
     elevator: (s) => ({ p: s.rounds.flatMap((rd, ri) => Array.from({ length: rd.n }, (_, k) => [ri, 350 * (k + 1) + (k % 3) * 20, rd.nums.indexOf(k + 1)])) }),
-    ramen: (s) => ({ s: s.rounds.map((rd) => { let h = 0, be = 9, bh = 0; for (; h < s.maxHold; h += 5) { const e = Math.abs(C.ramenLevel(rd, h) - rd.L); if (e < be) { be = e; bh = h; } } return [400, bh]; }) }),
+    tissue: (s) => ({ t: Array.from({ length: 115 }, (_, i) => 60 + i * 85 + (i % 3) * 9) }),
     radish: (s) => { const S = C.radishInit(), x = []; for (let i = 0; i < 400; i++) { const t = i * 50; let best = null, bt = 9e9; s.items.forEach((it, q) => { if (it.k || S.done.has(q) || it.t0 > t) return; const y = C.radishItemY(it, t); if (y > s.by) return; const eta = (s.by - y) / it.vy; if (eta < bt) { bt = eta; best = it; } }); const v = Math.round((best ? best.x : S.x) * 1000) / 1000; x.push(v); C.radishStep(s, S, v); } return { x }; },
   };
   ok(C.TEST_IDS.length === 13 && C.MODES.full.tests.length === 13 && C.MODES.quick.tests.length === 5 && C.MODES.full.tests.every((t) => C.TESTS[t]), "검사 구성 이상");
@@ -245,7 +245,7 @@ const emit = (s, ev, p) => new Promise((res) => s.emit(ev, p, res));
       }
     }
   }
-  ok(C.CORE_VERSION === 3, "2탄 CORE_VERSION");
+  ok(C.CORE_VERSION === 5, "2탄 CORE_VERSION");
 }
 
 io.close(); server.close();
