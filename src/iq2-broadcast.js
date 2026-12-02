@@ -11,7 +11,7 @@ import * as C from "./iq2-core.js?v=c1";
 const BC = new Map();
 const REST_CACHE = new Map();
 const STATS_MS = 2000;
-const GRACE_MS = 25 * 60 * 1000;   // 마감 전에 시작한 검사는 마감 후 25분까지 인정 (정밀 30문항 고려)
+const GRACE_MS = 40 * 60 * 1000;   // 마감 전에 시작한 검사는 마감 후 40분까지 인정 (2탄 정밀 24문항 최대 약 38분)
 const MIN_BATTLE = 10;
 const MAX_DEADLINE_MIN = 24 * 60;
 const GUEST_MAX_OPEN = 1, MEMBER_MAX_OPEN = 3;
