@@ -210,16 +210,16 @@ const emit = (s, ev, p) => new Promise((res) => s.emit(ev, p, res));
   const GOOD = {
     spotlight: (s) => ({ p: Array.from({ length: 400 }, (_, i) => C.spotPos(s, Math.max(0, i * 50 - 120)).map((v, j) => Math.round((v + Math.sin(i * (j + 1.3)) * 0.03) * 1000) / 1000)) }),
     butter: (s) => { const S = C.butterInit(s), k = []; for (let i = 0; i < 300; i++) { const a = i * 0.09, r = 0.05 + 0.33 * (i / 300); let tx = (0.5 + Math.cos(a) * r - S.x) * 5 - S.vx, ty = (0.5 + Math.sin(a) * r - S.y) * 5 - S.vy; const m = Math.hypot(tx, ty); if (m > 1) { tx /= m; ty /= m; } tx = Math.round(tx * 100) / 100; ty = Math.round(ty * 100) / 100; k.push([tx, ty]); C.butterStep(s, S, tx, ty); } return { k }; },
-    hair: (s) => ({ d: s.rounds.map((_, i) => { let b = 0, be = 9; for (let ms = 300; ms < 5000; ms += 2) { const e = C.hairErr(s, i, ms); if (e < be) { be = e; b = ms; } } return b; }) }),
+    hair: (s) => { const out = []; s.stages.forEach((stg, i) => { const thr = []; let t = 400; while (thr.length < stg.need + 0 && t < s.timeout - 200) { const a = Math.PI / 2 - C.hairTheta(stg, t + s.travel); const stuck = C.hairStage(s, i, thr).stuck; if (stuck.every((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) > s.gap + 0.25)) { thr.push(t); out.push([i, t]); t += 260; } else t += 20; } }); return { s: out }; },
     chikuwa: (s) => ({ c: s.rounds.map((rd, ri) => [ri, 1200, rd.items[rd.target].x, rd.items[rd.target].y]) }),
-    nohole: (s) => ({ s: s.shots.map((sh) => [500, Math.round((sh.edge - 0.005) / sh.sp * 1000)]) }),
+    nohole: (s) => { const S = C.golfInit(s), p = []; let x = 0.5, y = 0.5; const lim = s.speed * s.tick / 1000; for (let i = 0; i <= s.dur / s.tick && !S.dead; i++) { const t = i * s.tick; let best = [x, y], bs = -1; for (let k = 0; k <= 16; k++) { const a = k * Math.PI / 8, nx = k === 16 ? x : Math.min(0.95, Math.max(0.05, x + Math.cos(a) * lim)), ny = k === 16 ? y : Math.min(0.95, Math.max(0.05, y + Math.sin(a) * lim)); let m = 9; for (const b of s.B) for (const dt of [0, 150, 300, 500]) { const q = C.golfBallPos(s, b, t + dt); if (q) m = Math.min(m, Math.hypot(q[0] - nx, q[1] - ny) + dt / 4000); } m -= Math.hypot(nx - 0.5, ny - 0.5) * 0.05; if (m > bs) { bs = m; best = [nx, ny]; } } x = Math.round(best[0] * 1000) / 1000; y = Math.round(best[1] * 1000) / 1000; p.push([x, y]); C.golfStep(s, S, i, x, y); } return { p }; },
     lever: (s) => ({ r: s.seqs.map((q) => ({ k: q.rev ? [...q.s].reverse() : q.s, ms: 400 * q.s.length })) }),
     burger: (s) => { const t = []; for (let i = 0; i < 16; i++) { const sim = C.burgerSim(s, t); let b = sim.nextAt, bd = 9; for (let ms = 0; ms < 3000; ms += 2) { const d = Math.abs(C.burgerSwingX(s, i, ms) - sim.top.x); if (d < bd) { bd = d; b = sim.nextAt + ms; } } t.push(b); } return { t }; },
     bamboo: (s) => ({ t: s.nodes.filter((n) => !n.p).map((n, i) => n.t + (i % 3) * 7) }),
     nosehair: (s) => ({ t: s.hairs.filter((h) => h.w).map((h, i) => [h.at + 330 + (i % 5) * 23, h.slot]) }),
     library: (s) => ({ t: s.trials.filter((t) => t.go).map((t, i) => t.at + 260 + (i % 4) * 19) }),
     elevator: (s) => ({ p: s.rounds.flatMap((rd, ri) => Array.from({ length: rd.n }, (_, k) => [ri, 350 * (k + 1) + (k % 3) * 20, rd.nums.indexOf(k + 1)])) }),
-    ramen: (s) => ({ s: s.rounds.map((rd) => [400, Math.round((rd.L - rd.rate * rd.lag / 2000) / rd.rate * 1000)]) }),
+    ramen: (s) => ({ s: s.rounds.map((rd) => { let h = 0, be = 9, bh = 0; for (; h < s.maxHold; h += 5) { const e = Math.abs(C.ramenLevel(rd, h) - rd.L); if (e < be) { be = e; bh = h; } } return [400, bh]; }) }),
     radish: (s) => { const S = C.radishInit(), x = []; for (let i = 0; i < 400; i++) { const t = i * 50; let best = null, bt = 9e9; s.items.forEach((it, q) => { if (it.k || S.done.has(q) || it.t0 > t) return; const y = C.radishItemY(it, t); if (y > s.by) return; const eta = (s.by - y) / it.vy; if (eta < bt) { bt = eta; best = it; } }); const v = Math.round((best ? best.x : S.x) * 1000) / 1000; x.push(v); C.radishStep(s, S, v); } return { x }; },
   };
   ok(C.TEST_IDS.length === 13 && C.MODES.full.tests.length === 13 && C.MODES.quick.tests.length === 5 && C.MODES.full.tests.every((t) => C.TESTS[t]), "검사 구성 이상");
@@ -245,7 +245,7 @@ const emit = (s, ev, p) => new Promise((res) => s.emit(ev, p, res));
       }
     }
   }
-  ok(C.CORE_VERSION === 1, "2탄 CORE_VERSION");
+  ok(C.CORE_VERSION === 3, "2탄 CORE_VERSION");
 }
 
 io.close(); server.close();

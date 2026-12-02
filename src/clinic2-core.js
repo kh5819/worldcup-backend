@@ -5,7 +5,7 @@
 // 외부 import 금지 — 이 파일 하나로 돌아가야 서버에서도 그대로 씀
 // =========================
 
-export const CORE_VERSION = 1;   // 2탄 1: 병맛 검사 13종
+export const CORE_VERSION = 3;   // 2탄 1: 병맛 검사 13종 · 2: 홀인 금지 = 홀을 움직여 공 피하기 · 3: 한 가닥 입혼 = 도는 머리에 꽂기, 코털·치킨무·대나무 어렵게, 라면 그릇 4종·출렁 수도 (12-03)
 
 // ---------- 공통 ----------
 export function rng(seed) {
@@ -79,10 +79,10 @@ export const TESTS = {
     unit: "%",
   },
   hair: {
-    name: "한 가닥 입혼", sub: "낙하 타이밍", room: "ward", icon: "e_heart", dur: 45000,
-    abil: { sense: 0.6, rhythm: 0.4 },
-    how: ["좌우로 흔들리는 대머리 아저씨의 빈 모공(★)에", "머리카락 한 가닥을 떨어뜨려 심어 주세요", "떨어지는 시간까지 계산해서 터치! (5번)"],
-    unit: "점",
+    name: "한 가닥 입혼", sub: "회전 타이밍", room: "ward", icon: "e_heart", dur: 62000,
+    abil: { rhythm: 0.5, judgment: 0.5 },
+    how: ["빙글빙글 도는 대머리에 머리카락을 한 가닥씩 쏴서 심으세요", "이미 꽂힌 머리카락에 맞으면 그 단계 실패!", "5단계 — 갈수록 빨라지고 방향도 바뀌어요"],
+    unit: "가닥",
   },
   chikuwa: {
     name: "치쿠와 구멍 탐색", sub: "좁은 시야 탐색", room: "optic", icon: "e_question", dur: 58000,
@@ -91,10 +91,10 @@ export const TESTS = {
     unit: "ms",
   },
   nohole: {
-    name: "홀인 금지 골프", sub: "힘 조절", room: "lobby", icon: "e_circle", dur: 70000,
-    abil: { judgment: 0.5, sense: 0.5 },
-    how: ["꾹 눌러 힘을 모으고, 떼면 샷!", "공이 구멍 바로 앞에 멈출수록 고득점", "구멍에 들어가면 0점 — 이 골프는 홀인 금지! (5번)"],
-    unit: "점",
+    name: "홀인 금지 골프", sub: "홀 피하기", room: "lobby", icon: "e_circle", dur: 31000,
+    abil: { evasion: 0.5, sense: 0.5 },
+    how: ["당신은 홀(구멍)입니다. 굴러오는 골프공을 피하세요!", "멈춘 공도 가끔 다시 굴러가요 ('!' 표시 주의)", "PC: 마우스·방향키 · 모바일: 끌어서 이동 · 공 3개 들어가면 끝"],
+    unit: "초",
   },
   lever: {
     name: "지하 100층 레버", sub: "순서 기억", room: "xray", icon: "e_idea", dur: 80000,
@@ -135,7 +135,7 @@ export const TESTS = {
   ramen: {
     name: "라면 물 맞추기", sub: "양 조절", room: "eye", icon: "potB", dur: 70000,
     abil: { sense: 0.6, focus: 0.4 },
-    how: ["꾹 누르고 있는 동안 물이 부어져요 (한 번만!)", "손을 떼도 물이 조금 더 흘러요", "선에 딱 맞출수록 고득점 — 냄비 속은 점점 안 보여요 (4번)"],
+    how: ["꾹 누르는 동안 물이 나와요 — 수도꼭지 세기가 콸콸·쫄쫄 출렁여요", "냄비·컵라면·장화·세숫대야, 그릇마다 차오르는 속도가 달라요", "손을 떼도 조금 더 흘러요 — 선에 딱 맞추면 고득점 (4번)"],
     unit: "점",
   },
   radish: {
@@ -171,14 +171,26 @@ const GEN = {
       ox = rr(nx); oy = rr(ny); jumps.push([t, ox, oy]);
       t += R.int(2300, 3600);
     }
-    return { dur: 20000, tick: 50, r: 0.115, ax, ay, jumps };
+    return { dur: 20000, tick: 50, r: 0.13, r1: 0.065, ax, ay, jumps };   // 12-03: 조명이 시간 지나며 작아짐(r → r1)
   },
 
   butter: (R) => ({ dur: 15000, tick: 50, grid: 14, rim: 0.42, acc: 1.6, fric: 0.9, paint0: 0.105, paint1: 0.06, respawn: 700, drift: [rr((R() - 0.5) * 0.3), rr((R() - 0.5) * 0.3)] }),
 
+  // 단계마다: 꽂아야 할 개수 · 회전(구간별 각속도 rad/s, 반복) · 처음부터 꽂혀 있는 털
   hair: (R) => ({
-    fall: 700, timeout: 6000,
-    rounds: Array.from({ length: 5 }, (_, i) => ({ sp: rr(0.32 + i * 0.11 + R() * 0.08), amp: rr(0.26 + R() * 0.06), ph: rr(R()), pore: rr((R() - 0.5) * 0.16) })),
+    travel: 130, gap: 0.21, timeout: 11000,
+    stages: Array.from({ length: 5 }, (_, i) => {
+      const segs = []; let tot = 0, dir = R() < 0.5 ? 1 : -1;
+      while (tot < 12000) {
+        const d = R.int(900, 2400) - i * 120, base = 1.5 + i * 0.42 + R() * 0.4;
+        if (i >= 2 && R() < 0.35 + i * 0.08) dir = -dir;                     // 방향 바꾸기
+        const w = dir * base * (i >= 3 && R() < 0.4 ? 1.8 : 1);              // 갑자기 빨라지기
+        segs.push([Math.max(500, d), rr(w, 100)]); tot += Math.max(500, d);
+      }
+      const pre = []; const np = i < 2 ? 0 : i === 2 ? 2 : i === 3 ? 3 : 4;
+      while (pre.length < np) { const a = rr(R() * Math.PI * 2); if (pre.every((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) > 0.6)) pre.push(a); }
+      return { need: 5 + i, segs, pre };
+    }),
   }),
 
   chikuwa: (R) => {
@@ -197,10 +209,22 @@ const GEN = {
     return { timeout: 9000, hitR: 0.06, penalty: 1000, rounds };
   },
 
-  nohole: (R) => ({
-    timeout: 8000, maxHold: 5000,
-    shots: Array.from({ length: 5 }, (_, i) => ({ edge: rr(0.45 + R() * 0.4), sp: rr(0.45 + i * 0.1 + R() * 0.08) })),
-  }),
+  // 골프공: 가장자리에서 굴러 들어와 감속·정지 → 일부는 나중에 다시 굴러감(경고 후). 공 움직임은 미리 정해 둠(서버 재생 = 화면)
+  nohole: (R) => {
+    const dur = 30000, k = 1.7, B = [];
+    const inside = () => [rr(0.1 + R() * 0.8), rr(0.1 + R() * 0.8)];
+    let t = 900;
+    while (t < dur - 1200) {
+      const prog = t / dur, side = R.int(0, 3), a = R();
+      const p0 = side === 0 ? [rr(a), -0.04] : side === 1 ? [1.04, rr(a)] : side === 2 ? [rr(a), 1.04] : [-0.04, rr(a)];
+      const segs = [{ t: Math.round(t), p: p0, r: inside() }];
+      let tt = t + 1800 + R.int(400, 2600);   // 다시 굴러가기: 진행될수록 자주
+      while (tt < dur - 800 && R() < 0.35 + prog * 0.4) { const last = segs[segs.length - 1]; segs.push({ t: Math.round(tt), p: last.r, r: inside() }); tt += 1700 + R.int(400, 2400); }
+      B.push({ segs });
+      t += Math.max(260, 1150 - prog * 950) + R.int(0, 220);
+    }
+    return { dur, tick: 50, k, hr: 0.052, br: 0.017, speed: 0.6, hp: 3, inv: 800, warn: 900, start: [0.5, 0.5], B };
+  },
 
   lever: (R) => {
     const lens = [3, 4, 5, 5, 6, 7, 8, 9];
@@ -219,15 +243,15 @@ const GEN = {
 
   bamboo: (R) => {
     const nodes = [];
-    let t = 1800, gap = 920, lastPanda = -9;
-    for (let i = 0; i < 26; i++) {
-      const panda = i >= 3 && i - lastPanda > 2 && R() < 0.2 ? 1 : 0;
+    let t = 1800, gap = 820, lastPanda = -9;
+    for (let i = 0; i < 30; i++) {
+      const panda = i >= 3 && i - lastPanda > 1 && R() < 0.28 ? 1 : 0;
       if (panda) lastPanda = i;
       nodes.push({ t: Math.round(t), p: panda });
-      gap = Math.max(400, gap * 0.955);
-      t += gap * (0.8 + R() * 0.4);
+      gap = Math.max(330, gap * 0.94);
+      t += gap * (0.7 + R() * 0.6);
     }
-    return { nodes, win: 160, dur: Math.round(t + 600) };
+    return { nodes, win: 140, dur: Math.round(t + 600) };
   },
 
   nosehair: (R) => {
@@ -235,15 +259,15 @@ const GEN = {
     let t = 700;
     while (t < 19300) {
       const k = t / 20000;
-      const life = Math.round(1350 - k * 450 + R.int(-80, 80));
+      const life = Math.round(1000 - k * 420 + R.int(-60, 60));
       const free = [];
       for (let s = 0; s < 8; s++) if (busy[s] <= t) free.push(s);
       if (free.length) {
         const slot = R.pick(free);
-        hairs.push({ at: Math.round(t), slot, w: R() < 0.68 ? 1 : 0, life });
+        hairs.push({ at: Math.round(t), slot, w: R() < 0.55 ? 1 : 0, life });
         busy[slot] = t + life + 120;
       }
-      t += 520 - k * 260 + R.int(0, 120);
+      t += 430 - k * 220 + R.int(0, 100);
     }
     return { dur: 20000, hairs };
   },
@@ -270,21 +294,25 @@ const GEN = {
     return { limit: 20000, penalty: 500, rounds };
   },
 
-  ramen: (R) => ({
-    timeout: 8000, maxHold: 6000,
-    rounds: Array.from({ length: 4 }, (_, i) => ({ L: rr(0.45 + R() * 0.35), rate: rr(0.2 + R() * 0.16), lag: R.int(250, 550), hide: i >= 2 ? rr(0.3 + R() * 0.1) : 1 })),
-  }),
+  // 그릇 4종(모양마다 물 차오르는 속도 다름) · 수도꼭지 세기 출렁임(wob, f) · 뗀 뒤에도 조금 더 흐름(lag)
+  ramen: (R) => {
+    const shapes = ["pot", "cup", "boot", "basin"];
+    return {
+      timeout: 8000, maxHold: 7000,
+      rounds: shapes.map((shape, i) => ({ shape, L: rr(0.42 + R() * 0.38), rate: rr(0.17 + R() * 0.12), lag: R.int(250, 550), wob: rr(0.25 + i * 0.12 + R() * 0.15), f: rr(0.45 + R() * 0.5), ph: rr(R() * 6.28), hide: i >= 2 ? rr(0.32 + R() * 0.1) : 1 })),
+    };
+  },
 
   radish: (R) => {
     const items = [];
     let t = 600;
     while (t < 18800) {
       const k = t / 20000;
-      const bad = R() < 0.15 + k * 0.25;
-      items.push({ t0: Math.round(t), x: rr(0.06 + R() * 0.88), vy: rr(0.34 + k * 0.32 + R() * 0.12), k: bad ? (R() < 0.5 ? 1 : 2) : 0 });
-      t += 560 - k * 300 + R.int(0, 120);
+      const bad = R() < 0.22 + k * 0.3;
+      items.push({ t0: Math.round(t), x: rr(0.06 + R() * 0.88), vy: rr(0.42 + k * 0.42 + R() * 0.16), k: bad ? (R() < 0.5 ? 1 : 2) : 0 });
+      t += 470 - k * 270 + R.int(0, 110);
     }
-    return { dur: 20000, tick: 50, by: 0.86, hw: 0.085, ir: 0.028, maxStep: 0.055, items };
+    return { dur: 20000, tick: 50, by: 0.86, hw: 0.072, ir: 0.026, maxStep: 0.048, items };
   },
 };
 
@@ -304,6 +332,8 @@ export function spotPos(spec, t) {
   for (const j of spec.jumps) { if (j[0] > t) break; ox = j[1]; oy = j[2]; }
   return [clamp(x + ox, 0.08, 0.92), clamp(y + oy, 0.12, 0.9)];
 }
+// 조명 반지름: 시간이 지날수록 작아짐 (옛 문제는 r1 없음 = 그대로)
+export function spotR(spec, t) { return spec.r1 ? spec.r + (spec.r1 - spec.r) * clamp(t / spec.dur, 0, 1) : spec.r; }
 export function spotJudge(spec, p) {
   const n = Math.min(p.length, Math.floor(spec.dur / spec.tick));
   let on = 0, dsum = 0, cnt = 0, lockAt = null;
@@ -318,7 +348,7 @@ export function spotJudge(spec, p) {
     cnt++;
     const [dx, dy] = spotPos(spec, t);
     const d = Math.hypot(x - dx, y - dy);
-    if (d <= spec.r) { on++; dsum += d; if (waitFrom != null) { rec.push(t - waitFrom); waitFrom = null; } }
+    if (d <= spotR(spec, t)) { on++; dsum += d; if (waitFrom != null) { rec.push(t - waitFrom); waitFrom = null; } }
   }
   void lockAt;
   return { on, n, cnt, dmean: on ? dsum / on : 1, rec };
@@ -359,18 +389,62 @@ export function butterStep(spec, S, tx, ty) {
 }
 export function butterPaintR(spec, t) { return spec.paint0 + (spec.paint1 - spec.paint0) * clamp(t / spec.dur, 0, 1); }
 
-// 한 가닥: 머리 x 위치 (라운드 시작 후 ms)
-export function hairHeadX(rd, ms) { return 0.5 + rd.amp * Math.sin(2 * Math.PI * (rd.sp * ms / 1000 + rd.ph)); }
-export function hairErr(spec, i, ms) {
-  const rd = spec.rounds[i];
-  if (!rd || !Number.isFinite(ms) || ms < 0) return 1;
-  return Math.abs(0.5 - (hairHeadX(rd, ms + spec.fall) + rd.pore));
+// 한 가닥 입혼: 단계 시작 후 ms일 때 머리 회전각(rad) — 구간별 각속도를 반복
+export function hairTheta(stg, ms) {
+  let th = 0, t = Math.max(0, ms), k = 0;
+  const cyc = stg.segs.reduce((a, g) => a + g[0], 0);
+  const full = Math.floor(t / cyc); if (full) { th += full * stg.segs.reduce((a, g) => a + g[0] * g[1] / 1000, 0); t -= full * cyc; }
+  while (t > 0 && k < stg.segs.length) { const [d, w] = stg.segs[k]; const u = Math.min(d, t); th += w * u / 1000; t -= u; k++; }
+  return th;
 }
-const hairPts = (e) => curve(e, [[0, 100], [0.012, 97], [0.03, 84], [0.06, 62], [0.1, 38], [0.16, 12], [0.25, 0]]);
+const angD = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+// 쏜 시각들(단계 시작 기준 ms) → 꽂힌 털(머리 기준 각도) · 성공/실패
+export function hairStage(spec, i, throws) {
+  const stg = spec.stages[i], stuck = [...stg.pre], mine = [];
+  let fail = null, prev = -1e9;
+  for (const t0 of throws) {
+    if (!Number.isFinite(t0) || t0 < 0 || t0 > spec.timeout || t0 < prev + spec.travel) continue;   // 날아가는 중엔 못 쏨
+    prev = t0;
+    const ht = t0 + spec.travel, a = Math.PI / 2 - hairTheta(stg, ht);                              // 아래쪽(π/2)으로 꽂힘
+    if (stuck.some((b) => angD(a, b) < spec.gap)) { fail = { at: ht, a }; break; }
+    stuck.push(a); mine.push({ a, at: ht });
+    if (mine.length >= stg.need) break;
+  }
+  return { stuck, mine, n: mine.length, clear: mine.length >= stg.need, fail };
+}
 
 // 홀인 금지: 누른 시간 → 힘(0→1→0 삼각파) / 굴러간 거리 = 힘
-export function noholePower(shot, holdMs) { const ph = (Math.max(0, holdMs) * shot.sp / 1000) % 2; return ph <= 1 ? ph : 2 - ph; }
-const noholePts = (gap) => curve(gap, [[0, 100], [0.01, 97], [0.03, 85], [0.06, 66], [0.1, 46], [0.18, 22], [0.3, 6], [1, 0]]);
+// 홀인 금지: t 시점 공 위치 (없으면 null) · 움직이는 중인지 · 다시 출발까지 남은 시간(경고 표시용)
+export function golfBallPos(spec, b, t) {
+  let sg = null;
+  for (const g of b.segs) { if (g.t > t) break; sg = g; }
+  if (!sg) return null;
+  const e = 1 - Math.exp(-spec.k * (t - sg.t) / 1000);
+  return [sg.p[0] + (sg.r[0] - sg.p[0]) * e, sg.p[1] + (sg.r[1] - sg.p[1]) * e];
+}
+export function golfBallMoving(spec, b, t) { let sg = null; for (const g of b.segs) { if (g.t > t) break; sg = g; } return !!sg && t - sg.t < 1800; }
+export function golfBallWarn(spec, b, t) { const k = b.segs.findIndex((g) => g.t > t); return k > 0 && b.segs[k].t - t <= spec.warn ? b.segs[k].t - t : 0; }
+export function golfInit(spec) { return { x: spec.start[0], y: spec.start[1], hp: spec.hp, hits: 0, inv: 0, dead: false, deadAt: 0, gone: new Set(), last: null, near: 0 }; }
+// 틱 하나: 홀 위치 반영 → 공이 홀에 닿으면 홀인(목숨 -1, 잠깐 무적)
+export function golfStep(spec, S, i, x, y) {
+  const t = i * spec.tick;
+  S.last = null;
+  if (S.dead) return S;
+  S.x = x; S.y = y;
+  const thr = spec.hr * 0.85 + spec.br;
+  for (let j = 0; j < spec.B.length; j++) {
+    if (S.gone.has(j)) continue;
+    const p = golfBallPos(spec, spec.B[j], t); if (!p) continue;
+    const d = Math.hypot(p[0] - x, p[1] - y);
+    if (d < thr) {
+      if (t < S.inv) continue;
+      S.gone.add(j); S.hits++; S.hp--; S.inv = t + spec.inv; S.last = { hit: j };
+      if (S.hp <= 0) { S.dead = true; S.deadAt = t; }
+      break;
+    } else if (d < thr + 0.03 && golfBallMoving(spec, spec.B[j], t)) S.near++;
+  }
+  return S;
+}
 
 // 버거: 떨어뜨린 시각들(ms, 검사 시작 기준) → 탑 상태
 export function burgerSim(spec, drops) {
@@ -405,7 +479,7 @@ export function bambooJudge(spec, taps) {
     let best = -1, bd = 1e9;
     spec.nodes.forEach((nd, i) => { if (res[i]) return; const d = Math.abs(t - nd.t); if (d < bd) { bd = d; best = i; } });
     if (best < 0 || bd > spec.win) { extra++; continue; }
-    const g = bd <= 40 ? 3 : bd <= 85 ? 2 : 1;
+    const g = bd <= 35 ? 3 : bd <= 75 ? 2 : 1;
     res[best] = { g, dt: Math.round(t - spec.nodes[best].t) };
     if (spec.nodes[best].p) panda++;
   }
@@ -417,7 +491,7 @@ export function bambooJudge(spec, taps) {
   });
   return { res, pts, max, pf, miss, extra, panda };
 }
-export function bambooGrade(d) { return d <= 40 ? 3 : d <= 85 ? 2 : d <= 160 ? 1 : 0; }
+export function bambooGrade(d) { return d <= 35 ? 3 : d <= 75 ? 2 : d <= 140 ? 1 : 0; }
 
 // 코털: 터치 [[ms, slot]] 재생
 export function nosehairReplay(spec, taps) {
@@ -469,7 +543,22 @@ export function elevatorRound(spec, rd, presses) {
 }
 
 // 라면: 누른 시간 → 물 높이
-export function ramenLevel(rd, holdMs) { return rd.rate * Math.max(0, holdMs) / 1000 + rd.rate * rd.lag / 2000; }
+// 부은 물의 양(0~1+): 세기가 출렁이는 수도꼭지를 h ms 동안 틀었을 때
+export function ramenVol(rd, h) {
+  const t = Math.max(0, h) / 1000, wob = rd.wob || 0, w = 2 * Math.PI * (rd.f || 1);
+  return rd.rate * (t - (wob / w) * (Math.cos(w * t + (rd.ph || 0)) - Math.cos(rd.ph || 0)));
+}
+export function ramenFlow(rd, h) { return rd.rate * (1 + (rd.wob || 0) * Math.sin(2 * Math.PI * (rd.f || 1) * Math.max(0, h) / 1000 + (rd.ph || 0))); }
+// 그릇 모양: 물의 양 → 높이 (냄비 = 그대로, 컵라면 = 위가 넓어 갈수록 천천히, 장화 = 목이 좁아 위에서 확, 세숫대야 = 살짝 넓어짐)
+export function ramenShapeLevel(shape, v) {
+  if (v <= 0) return 0;
+  if (v > 1) return 1 + (v - 1);
+  return shape === "cup" ? Math.sqrt(v) : shape === "boot" ? 1 - Math.sqrt(1 - v) : shape === "basin" ? Math.pow(v, 0.7) : v;
+}
+// 그릇 폭(높이 l에서, 0~1) — 화면 그리기용
+export function ramenWidth(shape, l) { return shape === "cup" ? 0.35 + 0.65 * l : shape === "boot" ? 1 - 0.62 * l : shape === "basin" ? 0.55 + 0.45 * Math.pow(l, 0.43) : 1; }
+export function ramenPour(rd, holdMs) { return ramenShapeLevel(rd.shape, ramenVol(rd, holdMs)); }
+export function ramenLevel(rd, holdMs) { return ramenShapeLevel(rd.shape, ramenVol(rd, holdMs) + rd.rate * rd.lag / 2000); }
 const ramenPts = (e) => curve(e, [[0, 100], [0.01, 97], [0.025, 88], [0.05, 70], [0.09, 45], [0.15, 20], [0.25, 0]]);
 
 // 치킨무: 틱마다 목표 x → 그릇 이동(속도 제한) + 받기 판정
@@ -504,11 +593,12 @@ export function logSpan(tid, spec, log) {
       case "radish": return (log.x || []).length * spec.tick;
       case "bamboo": case "library": case "burger": return mx(log.t || []);
       case "nosehair": return mx((log.t || []).map((e) => e?.[0]));
-      case "hair": return sum(log.d || []);
+      case "hair": { const per = []; for (const e of log.s || []) { const r = e?.[0] | 0; per[r] = Math.max(per[r] || 0, Number(e?.[1]) || 0); } return sum(per); }
       case "lever": return (log.r || []).reduce((s, r) => s + (Number(r?.ms) || 0), 0);
       case "chikuwa": { const per = []; for (const e of log.c || []) { const r = e?.[0] | 0; per[r] = Math.max(per[r] || 0, Number(e?.[1]) || 0); } return sum(per); }
       case "elevator": { const per = []; for (const e of log.p || []) { const r = e?.[0] | 0; per[r] = Math.max(per[r] || 0, Number(e?.[1]) || 0); } return sum(per); }
-      case "nohole": case "ramen": return sum((log.s || []).map((e) => Number(e?.[0]) + Number(e?.[1])));
+      case "nohole": return (log.p || []).length * spec.tick;
+      case "ramen": return sum((log.s || []).map((e) => Number(e?.[0]) + Number(e?.[1])));
     }
   } catch {}
   return 0;
@@ -538,13 +628,14 @@ const SCORE = {
   },
 
   hair(spec, log) {
-    const d = arr(log?.d, spec.rounds.length).map(num);
-    let sum = 0, perfect = 0, best = 1;
-    spec.rounds.forEach((_, i) => {
-      const e = Number.isFinite(d[i]) && d[i] >= 0 && d[i] <= spec.timeout ? hairErr(spec, i, d[i]) : 1;
-      sum += hairPts(e); if (e <= 0.012) perfect++; best = Math.min(best, e);
+    const s = arr(log?.s, 200).map((e) => [e?.[0] | 0, num(e?.[1])]);
+    let n = 0, of = 0, clear = 0, fails = 0;
+    spec.stages.forEach((stg, i) => {
+      const r = hairStage(spec, i, s.filter((e) => e[0] === i).map((e) => e[1]));
+      n += r.n; of += stg.need; if (r.clear) clear++; if (r.fail) fails++;
     });
-    return { score: sum / spec.rounds.length, m: { perfect, best: Math.round(best * 1000) }, flags: [] };
+    const score = 78 * n / Math.max(1, of) + clear * 4.4;
+    return { score, m: { n, of, clear, fails }, flags: [] };
   },
 
   chikuwa(spec, log) {
@@ -568,17 +659,23 @@ const SCORE = {
   },
 
   nohole(spec, log) {
-    const s = arr(log?.s, spec.shots.length).map((e) => [num(e?.[0]), num(e?.[1])]);
-    let sum = 0, holein = 0, best = 1, nice = 0;
-    spec.shots.forEach((sh, i) => {
-      const [down, hold] = s[i] || [];
-      if (!Number.isFinite(hold) || hold < 0 || !Number.isFinite(down) || down < 0) return;
-      const dist = noholePower(sh, Math.min(hold, spec.maxHold));
-      if (dist > sh.edge) { holein++; return; }
-      const gap = sh.edge - dist; best = Math.min(best, gap); if (gap <= 0.03) nice++;
-      sum += noholePts(gap);
-    });
-    return { score: sum / spec.shots.length, m: { holein, nice, best: best >= 1 ? 0 : Math.round(best * 1000) }, flags: [] };
+    const p = arr(log?.p, Math.ceil(spec.dur / spec.tick) + 2);
+    const S = golfInit(spec), lim = spec.speed * spec.tick / 1000 + 1e-6;
+    let px = spec.start[0], py = spec.start[1], n = 0, cheat = 0;
+    for (let i = 0; i < p.length; i++) {
+      if (S.dead || i * spec.tick > spec.dur) break;
+      let x = num(p[i]?.[0]), y = num(p[i]?.[1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) { x = px; y = py; }
+      x = clamp(x, 0.02, 0.98); y = clamp(y, 0.02, 0.98);
+      const d = Math.hypot(x - px, y - py);
+      if (d > lim * 1.05) { cheat++; x = px + (x - px) / d * lim; y = py + (y - py) / d * lim; }   // 순간이동 금지(속도 제한)
+      golfStep(spec, S, i, x, y); px = x; py = y; n++;
+    }
+    const full = Math.floor(spec.dur / spec.tick);
+    const sec = S.dead ? S.deadAt / 1000 : Math.min(n, full) * spec.tick / 1000;
+    const score = !S.dead && n >= full * 0.98 ? 100 - S.hits * 20 : 55 * Math.min(1, sec / (spec.dur / 1000));
+    const flags = cheat > 20 ? ["SPEED_HACK"] : [];
+    return { score, m: { sec: Math.round(sec * 10) / 10, hits: S.hits, dead: S.dead ? 1 : 0, near: S.near }, flags };
   },
 
   lever(spec, log) {
@@ -624,7 +721,7 @@ const SCORE = {
     const med = r.rts.length ? median(r.rts) : 0;
     const speed = r.rts.length ? curve(med, [[250, 100], [350, 90], [450, 76], [600, 55], [800, 30], [1100, 10]]) : 0;
     const flags = r.hit >= 10 && med < 150 ? ["BOT_RT"] : [];
-    const score = rate * (55 + 0.45 * speed) - r.ouch * 6 - Math.min(15, r.whiff * 1.5);
+    const score = rate * (55 + 0.45 * speed) - r.ouch * 7 - Math.min(20, r.whiff * 2);
     return { score, m: { hit: r.hit, of: r.whites, ouch: r.ouch, med: Math.round(med) }, flags };
   },
 
@@ -678,7 +775,7 @@ const SCORE = {
     const S = radishInit();
     for (const v of x) { if (S.i * spec.tick >= spec.dur) break; radishStep(spec, S, v); }
     const of = spec.items.filter((it) => it.k === 0).length;
-    const score = 100 * S.got / Math.max(1, of) - S.bad * 8;
+    const score = 100 * S.got / Math.max(1, of) - S.bad * 9;
     return { score, m: { got: S.got, of, bad: S.bad }, flags: [] };
   },
 };
@@ -782,16 +879,16 @@ function fill(tpl, m) { return String(tpl).replace(/\{(\w+)\}/g, (_, k) => (m?.[
 const TEST_TX = {
   spotlight: { ja: ["スポットライト職人", "照明追跡", ["ステージで変な踊りをするおじさんに照明を当て続けて", "おじさんはときどき瞬間移動します（なぜ？）", "PC: マウス・モバイル: 指で照明をドラッグ"]], en: ["Spotlight Master", "Light tracking", ["Keep the spotlight on the uncle dancing badly on stage", "He teleports now and then (why?)", "PC: mouse · Mobile: drag the light with your finger"]] },
   butter: { ja: ["フライパンバター塗り", "傾き操作", ["フライパンを傾けて溶けるバターを転がそう", "すき間なく塗るほど高得点、落とすと減点", "PC: マウスの方向・矢印キー・モバイル: 画面をドラッグして傾ける"]], en: ["Frying Pan Butter", "Tilt control", ["Tilt the pan to roll the melting butter around", "Cover more of the pan for points — dropping it costs you", "PC: mouse direction or arrow keys · Mobile: drag to tilt"]] },
-  hair: { ja: ["一毛入魂", "落下タイミング", ["左右に揺れるハゲおじさんの空いた毛穴（★）に", "髪の毛を1本落として植えてあげて", "落ちる時間まで計算してタッチ！（5回）"]], en: ["One Hair, Full Soul", "Drop timing", ["A bald uncle sways left and right — aim for the empty pore (★)", "Drop a single hair to plant it", "Account for the fall time, then tap! (5 tries)"]] },
+  hair: { ja: ["一毛入魂", "回転タイミング", ["くるくる回るハゲ頭に髪の毛を1本ずつ撃って植えよう", "すでに刺さった毛に当たるとその段階は失敗！", "5段階 — だんだん速く、向きも変わります"]], en: ["One Hair, Full Soul", "Spin timing", ["Shoot hairs one by one into the spinning bald head", "Hit a hair that's already planted and the stage fails!", "5 stages — faster each time, and it changes direction"]] },
   chikuwa: { ja: ["ちくわの穴探索", "狭い視野で探索", ["ちくわの穴からしか世界が見えません", "ヒゲのスライムを見つけてタッチ！（5回）", "違うものを押すと1秒ペナルティ"]], en: ["Chikuwa Peephole", "Tunnel-vision search", ["You can only see the world through a chikuwa tube", "Find the slime with a mustache and tap it! (5 rounds)", "Wrong taps cost a 1-second penalty"]] },
-  nohole: { ja: ["ホールイン禁止ゴルフ", "力加減", ["長押しで力をためて、離すとショット！", "ボールが穴の直前で止まるほど高得点", "穴に入ったら0点 — このゴルフはホールイン禁止！（5回）"]], en: ["No Hole-in-One Golf", "Power control", ["Hold to charge, release to shoot!", "Stop the ball as close to the hole as you can", "Fall in and it's zero — holing out is FORBIDDEN (5 shots)"]] },
+  nohole: { ja: ["ホールイン禁止ゴルフ", "ホールよけ", ["あなたはホール（穴）です。転がってくるゴルフボールをよけて！", "止まったボールもときどき再び転がります（「！」に注意）", "PC: マウス・矢印キー・モバイル: ドラッグで移動・3球入ったら終了"]], en: ["No Hole-in-One Golf", "Dodge as the hole", ["You ARE the hole. Dodge the rolling golf balls!", "Stopped balls sometimes start rolling again (watch for the \"!\")", "PC: mouse or arrow keys · Mobile: drag to move · 3 balls in and you're done"]] },
   lever: { ja: ["地下100階レバー", "順番記憶", ["レバーが下がる順番を覚えて", "同じ順番で引いてください（チャンス2回）", "「逆！」が出たら反対の順番で！"]], en: ["Basement-100 Levers", "Sequence memory", ["Watch the order the levers drop", "Pull them in the same order (2 lives)", "When it says \"REVERSE!\", go backward!"]] },
   burger: { ja: ["バーガータワー", "落下そろえ", ["左右に揺れる具材をタッチで落として積もう", "はみ出た部分は切り落とされます", "全部なくなったら終了 — 最大16段"]], en: ["Burger Tower", "Drop & align", ["Tap to drop the swinging ingredients", "Overhanging parts get chopped off", "Run out of width and it's over — up to 16 layers"]] },
   bamboo: { ja: ["無限竹切り", "拍子切り", ["どこまでも伸びる竹の節が", "ノコギリの線に来た瞬間にタッチで切る！", "パンダがしがみついた節は切っちゃダメ！"]], en: ["Infinite Bamboo Chop", "Beat cutting", ["The bamboo grows forever — when a joint", "hits the saw line, tap to chop!", "Never chop a joint with a panda hanging on!"]] },
   nosehair: { ja: ["白い鼻毛抜き", "選んで押す", ["鼻の穴から出てきた白い鼻毛だけをスポッと！", "黒い鼻毛を抜くと「痛っ！」で減点", "20秒間でできるだけたくさん"]], en: ["White Nose-Hair Pluck", "Pick & press", ["Pluck only the WHITE nose hairs poking out!", "Pull a black one and it's \"OUCH!\" — penalty", "As many as you can in 20 seconds"]] },
   library: { ja: ["図書館でおなら", "空気読み反応", ["司書さんが後ろを向いたらすぐタッチでプッ！", "見られている時にすると、バレます", "首だけピクッとする「フェイント」にだまされないで"]], en: ["Library Toot", "Read-the-room reaction", ["When the librarian turns away, tap — TOOT!", "Do it while she's watching and you're busted", "Don't fall for the little head-twitch fake"]] },
   elevator: { ja: ["エレベーター連打", "順番探し", ["おじさんが走ってくる！ドアが閉まる前に", "階ボタンを1から順番に押して（3回）", "間違えると0.5秒ペナルティ"]], en: ["Elevator Panic", "Number hunt", ["A guy is running for the elevator! Before the doors close,", "press the floor buttons from 1 in order (3 rounds)", "Wrong button = 0.5s penalty"]] },
-  ramen: { ja: ["ラーメンの水加減", "量の調節", ["押している間、水が注がれます（1回だけ！）", "手を離しても水は少し流れ続けます", "線ぴったりほど高得点 — 鍋の中はだんだん見えなくなります（4回）"]], en: ["Ramen Water Line", "Amount control", ["Water pours while you hold (one pour only!)", "A little more flows after you let go", "Hit the line for top points — the pot gets harder to see (4 rounds)"]] },
+  ramen: { ja: ["ラーメンの水加減", "量の調節", ["押している間、水が出ます — 蛇口の勢いがドバドバ・チョロチョロ変わります", "鍋・カップ麺・長靴・洗面器、器ごとに水位の上がり方が違います", "離しても少し流れます — 線ぴったりで高得点（4回）"]], en: ["Ramen Water Line", "Amount control", ["Water pours while you hold — the tap gushes and trickles", "Pot, cup noodles, rubber boot, washbasin: each fills differently", "A little more flows after you let go — hit the line for top points (4 rounds)"]] },
   radish: { ja: ["チキン大根キャッチ", "受けてよける", ["落ちてくるチキン大根をお皿で受けよう", "骨・青唐辛子はよけて！", "PC: マウス・矢印キー・モバイル: ドラッグで移動"]], en: ["Pickled Radish Catch", "Catch & dodge", ["Catch the falling pickled radish cubes in your bowl", "Dodge the bones and hot peppers!", "PC: mouse or arrow keys · Mobile: drag to move"]] },
 };
 export function testName(tid, lang) { const t = TESTS[tid]; const x = TEST_TX[tid]?.[lg(lang)]; return x ? x[0] : t?.name || tid; }
@@ -832,9 +929,9 @@ export function lineOf(tid, m = {}, lang = "ko") {
   const T = {
     spotlight: { ko: `조명 유지 ${m.ratio}%`, ja: `照明キープ${m.ratio}%`, en: `Spotlight kept ${m.ratio}%` },
     butter: { ko: `팬 ${m.cov}% 칠함 · 낙하 ${m.drops}번`, ja: `フライパン${m.cov}%塗り・落下${m.drops}回`, en: `${m.cov}% buttered · ${m.drops} drops` },
-    hair: { ko: `모공 명중 ${m.perfect}번`, ja: `毛穴ど真ん中${m.perfect}回`, en: `${m.perfect} perfect plants` },
+    hair: m.n == null ? { ko: `옛 규칙 기록`, ja: `旧ルールの記録`, en: `Old-rules record` } : { ko: `${m.n}/${m.of}가닥 · ${m.clear}단계 성공`, ja: `${m.n}/${m.of}本・${m.clear}段階クリア`, en: `${m.n}/${m.of} hairs · ${m.clear} stages cleared` },
     chikuwa: { ko: `${m.found}/${m.of} 발견 · 평균 ${m.avg}ms`, ja: `${m.found}/${m.of}発見・平均${m.avg}ms`, en: `${m.found}/${m.of} found · avg ${m.avg}ms` },
-    nohole: { ko: `홀인 ${m.holein}번 · 아슬아슬 ${m.nice}번`, ja: `ホールイン${m.holein}回・ギリギリ${m.nice}回`, en: `${m.holein} hole-ins · ${m.nice} close calls` },
+    nohole: m.sec == null ? { ko: `옛 규칙 기록 · 홀인 ${m.holein ?? 0}번`, ja: `旧ルールの記録・ホールイン${m.holein ?? 0}回`, en: `Old-rules record · ${m.holein ?? 0} hole-ins` } : m.dead ? { ko: `${m.sec}초 만에 홀인 3번`, ja: `${m.sec}秒でホールイン3回`, en: `3 hole-ins at ${m.sec}s` } : m.sec >= 29.5 ? { ko: `30초 완주 · 홀인 ${m.hits}번`, ja: `30秒完走・ホールイン${m.hits}回`, en: `Survived 30s · ${m.hits} hole-ins` } : { ko: `${m.sec}초에서 중단`, ja: `${m.sec}秒で中断`, en: `Stopped at ${m.sec}s` },
     lever: m.span ? { ko: `${m.span}개까지 기억`, ja: `${m.span}本まで記憶`, en: `Remembered ${m.span} levers` } : { ko: "기억 실패", ja: "記憶失敗", en: "Memory failed" },
     burger: { ko: `${m.n}층 · 퍼펙트 ${m.perfect}번`, ja: `${m.n}段・パーフェクト${m.perfect}回`, en: `${m.n} layers · ${m.perfect} perfect` },
     bamboo: { ko: `퍼펙트 ${m.pf} · 미스 ${m.miss} · 판다 ${m.panda}`, ja: `パーフェクト${m.pf}・ミス${m.miss}・パンダ${m.panda}`, en: `${m.pf} perfect · ${m.miss} miss · ${m.panda} panda` },
@@ -874,7 +971,7 @@ const DX_TEST = {
   butter: { hi: { ko: ["버터 소믈리에 증후군", "프라이팬 물아일체", "기름칠 완벽주의"], ja: ["バターソムリエ症候群", "フライパンと一心同体", "油引き完璧主義"], en: ["Butter Sommelier Syndrome", "One with the Frying Pan", "Greasing Perfectionism"] }, lo: { ko: ["버터 투척 증후군", "가스레인지 청소 유발자", "팬 기울기 방향치"], ja: ["バター投てき症候群", "コンロ掃除誘発者", "フライパン傾き方向音痴"], en: ["Butter Hurling Syndrome", "Stovetop Mess Generator", "Pan-tilt Directional Disorder"] } },
   hair: { hi: { ko: ["모발 이식 명의 증후군", "한 가닥의 기적", "모공 저격수 체질"], ja: ["植毛の名医症候群", "一本の奇跡", "毛穴スナイパー体質"], en: ["Hair Transplant Virtuoso", "The One-Strand Miracle", "Pore Sniper Constitution"] }, lo: { ko: ["머리카락 낭비 증후군", "두피 빗나감 체질", "대머리 아저씨 울리기"], ja: ["髪の毛浪費症候群", "頭皮ハズし体質", "ハゲおじさん泣かせ"], en: ["Hair Wasting Syndrome", "Scalp-missing Constitution", "Made the Bald Uncle Cry"] } },
   chikuwa: { hi: { ko: ["치쿠와 투시 능력자", "숨은그림찾기 고인물", "콧수염 레이더 탑재"], ja: ["ちくわ透視能力者", "隠し絵探しのベテラン", "ヒゲレーダー搭載"], en: ["Chikuwa X-ray Vision", "Hidden-object Veteran", "Mustache Radar Installed"] }, lo: { ko: ["치쿠와 속 길 잃음", "콧수염 안면인식 장애", "슬라임 다 똑같아 보임증"], ja: ["ちくわの中で迷子", "ヒゲ顔認識障害", "スライム全部同じに見える症"], en: ["Lost Inside a Chikuwa", "Mustache Face-blindness", "All-Slimes-Look-Alike Disorder"] } },
-  nohole: { hi: { ko: ["홀인 회피 달인", "1cm 앞 멈춤 장인", "골프 규칙 역행 천재"], ja: ["ホールイン回避の達人", "1cm手前ストップ職人", "ゴルフルール逆走の天才"], en: ["Hole-in Avoidance Master", "One-centimeter-short Artisan", "Golf-rules-backward Genius"] }, lo: { ko: ["본능적 홀인원 체질", "구멍 자석 증후군", "골프장 착각 증후군"], ja: ["本能的ホールインワン体質", "穴マグネット症候群", "ゴルフ場勘違い症候群"], en: ["Instinctive Hole-in-One Constitution", "Hole Magnet Syndrome", "Thinks-This-Is-Real-Golf Syndrome"] } },
+  nohole: { hi: { ko: ["골프공 회피 달인", "도망치는 구멍 증후군", "그린 위의 닌자 체질"], ja: ["ゴルフボール回避の達人", "逃げる穴症候群", "グリーン上の忍者体質"], en: ["Golf Ball Dodging Master", "Runaway Hole Syndrome", "Ninja-on-the-Green Constitution"] }, lo: { ko: ["골프공 자석 홀 증후군", "본능적 홀인원 체질", "공 수집형 구멍"], ja: ["ゴルフボール磁石ホール症候群", "本能的ホールインワン体質", "ボール収集型の穴"], en: ["Golf Ball Magnet Hole", "Instinctive Hole-in-One Constitution", "Ball-collecting Hole"] } },
   lever: { hi: { ko: ["지하 미궁 내비게이션", "레버 순서 사진 기억", "거꾸로도 외우는 뇌"], ja: ["地下迷宮ナビゲーション", "レバー順の写真記憶", "逆からでも覚える脳"], en: ["Underground Maze Navigator", "Photographic Lever Memory", "Remembers It Backward Too"] }, lo: { ko: ["지하 3층 미아 증후군", "레버 아무거나 당김증", "거꾸로 모드 대혼란"], ja: ["地下3階迷子症候群", "レバー適当に引く症", "逆モード大混乱"], en: ["Lost-on-B3 Syndrome", "Pull-Any-Lever Disorder", "Reverse-mode Meltdown"] } },
   burger: { hi: { ko: ["수제버거 장인 체질", "피사의 사탑 교정사", "패티 수직 정렬 강박"], ja: ["手作りバーガー職人体質", "ピサの斜塔矯正師", "パティ垂直整列強迫"], en: ["Artisan Burger Constitution", "Leaning-Tower Corrector", "Patty Alignment Compulsion"] }, lo: { ko: ["버거 붕괴 유발자", "양상추 낙하 증후군", "삐뚤빼뚤 탑 건축가"], ja: ["バーガー崩壊誘発者", "レタス落下症候群", "ガタガタタワー建築家"], en: ["Burger Collapse Instigator", "Falling Lettuce Syndrome", "Wobbly Tower Architect"] } },
   bamboo: { hi: { ko: ["죽림칠현 리듬 체질", "대나무 마디 감지 센서", "판다 보호 협회 회원"], ja: ["竹林の七賢リズム体質", "竹の節センサー", "パンダ保護協会会員"], en: ["Bamboo Sage Rhythm", "Bamboo Joint Sensor", "Panda Protection Society Member"] }, lo: { ko: ["판다 위협범 증후군", "대나무 헛손질 체질", "마디 박자 엇갈림증"], ja: ["パンダ脅迫犯症候群", "竹スカ振り体質", "節のビートずれ症"], en: ["Panda Endangerment Syndrome", "Bamboo Air-chop Constitution", "Off-beat Joint Disorder"] } },
@@ -887,7 +984,8 @@ const DX_TEST = {
 const DX_COMBO = [
   [(c) => c.has("library", "nosehair") && c.s.library >= 78 && c.s.nosehair <= 45, 70, { ko: ["눈치는 빠른데 손은 느린 증후군"], ja: ["空気は読めるのに手が遅い症候群"], en: ["Fast Read, Slow Hands Syndrome"] }],
   [(c) => c.has("library", "nosehair") && c.s.nosehair >= 78 && c.s.library <= 45, 70, { ko: ["손은 빠른데 눈치 없는 증후군"], ja: ["手は速いのに空気が読めない症候群"], en: ["Fast Hands, Zero Room-reading"] }],
-  [(c) => c.has("hair", "ramen", "nohole") && c.s.hair >= 75 && c.s.ramen >= 75 && c.s.nohole >= 75, 72, { ko: ["인간 정밀 저울 증후군"], ja: ["人間精密はかり症候群"], en: ["Human Precision Scale Syndrome"] }],
+  [(c) => c.has("hair", "ramen") && c.s.hair >= 78 && c.s.ramen >= 78, 72, { ko: ["인간 정밀 저울 증후군"], ja: ["人間精密はかり症候群"], en: ["Human Precision Scale Syndrome"] }],
+  [(c) => c.has("nohole", "radish") && c.s.nohole >= 80 && c.s.radish >= 80, 70, { ko: ["피할 건 피하고 받을 건 받는 체질"], ja: ["よけるものはよけ、受けるものは受ける体質"], en: ["Dodge-What-You-Must, Catch-What-You-Can"] }],
   [(c) => c.has("burger", "bamboo") && c.s.burger >= 80 && c.s.bamboo >= 80, 68, { ko: ["주방 타이밍 귀신"], ja: ["キッチンのタイミングの鬼"], en: ["Kitchen Timing Demon"] }],
   [(c) => c.has("spotlight", "radish") && c.s.spotlight >= 80 && c.s.radish >= 80, 68, { ko: ["따라가기 집착 증후군"], ja: ["追いかけ執着症候群"], en: ["Chase Obsession Syndrome"] }],
   [(c) => c.has("butter", "radish") && c.s.butter <= 40 && c.s.radish <= 40, 68, { ko: ["주방 출입 금지 판정"], ja: ["キッチン立入禁止判定"], en: ["Banned From the Kitchen"] }],
@@ -923,9 +1021,9 @@ const OPEN = [
 const BEST_TXT = {
   spotlight: { ko: ["조명 유지율 {ratio}%. 막춤 아저씨가 감동해서 앵콜을 요청했습니다.", "순간이동한 아저씨를 평균 {rec}ms 만에 다시 찾았습니다. 무대 감독이 스카우트 제의를 했습니다."], ja: ["照明キープ率{ratio}%。変な踊りのおじさんが感動してアンコールを要求しました。", "瞬間移動したおじさんを平均{rec}msで再発見。舞台監督がスカウトしてきました。"], en: ["Spotlight kept {ratio}% of the time. The dancing uncle was so moved he asked for an encore.", "Found the teleporting uncle again in {rec}ms on average. A stage director wants to hire you."] },
   butter: { ko: ["프라이팬 {cov}%를 버터로 코팅. 이 팬에 부친 계란은 미슐랭 별을 받을 겁니다.", "버터를 {drops}번만 떨어뜨렸습니다. 손목에 수평계가 들어 있습니다."], ja: ["フライパンの{cov}%をバターでコーティング。このフライパンの目玉焼きはミシュランの星を取るでしょう。", "バターを落としたのは{drops}回だけ。手首に水平器が入っています。"], en: ["You coated {cov}% of the pan. Eggs fried in it will earn a Michelin star.", "Only {drops} butter drops. There's a spirit level in your wrist."] },
-  hair: { ko: ["모공 정중앙 명중 {perfect}번. 대머리 아저씨가 눈물을 흘리며 악수를 청했습니다.", "한 가닥 한 가닥에 혼을 담는 손입니다. 모발 이식 병원이 연락할 예정입니다."], ja: ["毛穴ど真ん中命中{perfect}回。ハゲおじさんが涙ながらに握手を求めてきました。", "一本一本に魂を込める手です。植毛クリニックから連絡が来る予定です。"], en: ["{perfect} dead-center plants. The bald uncle shook your hand in tears.", "You put your soul into every strand. A hair clinic will be calling."] },
+  hair: { ko: ["머리카락 {n}가닥을 도는 머리에 꽂았습니다. 아저씨가 거울 앞에서 울었습니다.", "{clear}단계 성공. 회전하는 두피도 당신 앞에선 멈춘 것 같습니다."], ja: ["回る頭に髪の毛を{n}本植えました。おじさんが鏡の前で泣きました。", "{clear}段階クリア。回る頭皮もあなたの前では止まって見えるようです。"], en: ["You planted {n} hairs on a spinning head. The uncle cried in front of the mirror.", "{clear} stages cleared. Even a spinning scalp looks still to you."] },
   chikuwa: { ko: ["치쿠와 구멍으로 {found}마리를 평균 {avg}ms 만에 찾아냈습니다. 어묵계의 셜록 홈즈입니다.", "좁은 시야에서도 콧수염을 놓치지 않습니다. 망원경 없이 별자리도 찾으실 듯합니다."], ja: ["ちくわの穴から{found}匹を平均{avg}msで発見。練り物界のシャーロック・ホームズです。", "狭い視野でもヒゲを見逃しません。望遠鏡なしで星座も見つけられそうです。"], en: ["Spotted {found} through a chikuwa in {avg}ms on average. The Sherlock Holmes of fish cakes.", "Even with tunnel vision, no mustache escapes you."] },
-  nohole: { ko: ["구멍 바로 앞에 멈춘 공 {nice}개. 골프 규칙을 거꾸로 마스터하셨습니다.", "홀인 {holein}번. 구멍을 존중하는 품격 있는 스윙입니다."], ja: ["穴の直前で止めたボール{nice}個。ゴルフのルールを逆向きにマスターしました。", "ホールイン{holein}回。穴を尊重する品格あるスイングです。"], en: ["{nice} balls stopped right at the edge. You've mastered golf in reverse.", "Only {holein} hole-ins. A dignified swing that respects the hole."] },
+  nohole: { ko: ["30초 동안 홀인 {hits}번. 골프공들이 당신을 찾다가 지쳤습니다.", "아슬아슬하게 스친 공이 {near}번. 골프장 관리인이 기절했습니다."], ja: ["30秒間でホールイン{hits}回。ゴルフボールたちはあなたを探し疲れました。", "ギリギリでかすめたボール{near}回。グリーンキーパーが気絶しました。"], en: ["Only {hits} hole-ins in 30 seconds. The balls got tired of chasing you.", "{near} close shaves. The greenskeeper fainted."] },
   lever: { ko: ["레버 {span}개 순서를 기억했습니다. 지하 100층에서도 길을 잃지 않겠습니다.", "거꾸로 모드도 {rev}번 성공. 뇌가 되감기 기능을 지원합니다."], ja: ["レバー{span}本の順番を記憶。地下100階でも迷わないでしょう。", "逆モードも{rev}回成功。脳が巻き戻し機能に対応しています。"], en: ["Remembered {span} levers in order. You won't get lost even on B100.", "{rev} reverse rounds cleared. Your brain supports rewind."] },
   burger: { ko: ["버거 {n}층 완성. 입이 안 들어가는 건 손님 사정입니다.", "퍼펙트 정렬 {perfect}번. 패티들이 자로 잰 듯 줄을 섰습니다."], ja: ["バーガー{n}段完成。口に入らないのはお客様の事情です。", "パーフェクト整列{perfect}回。パティが定規で測ったように並びました。"], en: ["A {n}-layer burger. Whether it fits in a mouth is the customer's problem.", "{perfect} perfect drops. The patties lined up like they were measured with a ruler."] },
   bamboo: { ko: ["퍼펙트 썰기 {pf}번. 대나무가 자라는 속도보다 손이 빠릅니다.", "판다를 지켜 낸 착한 톱질입니다. 판다 협회에서 감사장이 왔습니다."], ja: ["パーフェクト切り{pf}回。竹が伸びる速度より手が速いです。", "パンダを守り抜いた優しいノコギリさばき。パンダ協会から感謝状が届きました。"], en: ["{pf} perfect chops. Your hands outpace the bamboo.", "A kind saw that spared the pandas. The Panda Society sent a thank-you letter."] },
@@ -938,9 +1036,9 @@ const BEST_TXT = {
 const WORST_TXT = {
   spotlight: { ko: ["다만 조명 유지율 {ratio}%로, 관객들은 주로 어둠을 감상했습니다.", "스포트라이트가 아저씨 대신 바닥을 열심히 비췄습니다."], ja: ["ただし照明キープ率{ratio}%で、観客は主に暗闇を鑑賞しました。", "スポットライトがおじさんの代わりに床を熱心に照らしました。"], en: ["That said, only {ratio}% spotlight — the audience mostly enjoyed darkness.", "The spotlight lovingly lit up the floor instead of the uncle."] },
   butter: { ko: ["다만 버터가 {drops}번 탈출했습니다. 가스레인지 청소는 셀프입니다.", "프라이팬 {cov}%만 칠해져, 계란이 팬에 눌어붙을 예정입니다."], ja: ["ただしバターが{drops}回脱走しました。コンロ掃除はセルフです。", "フライパンは{cov}%しか塗れず、目玉焼きがこびりつく予定です。"], en: ["That said, the butter escaped {drops} times. Stove cleanup is self-service.", "Only {cov}% buttered — your eggs are going to stick."] },
-  hair: { ko: ["다만 머리카락이 자꾸 귀 옆에 심어졌습니다. 아저씨가 당황했습니다.", "한 가닥 입혼 검사에서 혼은 담겼으나 위치는 담기지 않았습니다."], ja: ["ただし髪の毛がやたら耳の横に植えられました。おじさんが困惑しています。", "一毛入魂検査で、魂は込もりましたが位置は込もりませんでした。"], en: ["That said, the hairs kept landing next to his ear. The uncle is confused.", "Plenty of soul went into the hair — just not the right spot."] },
+  hair: { ko: ["다만 머리카락끼리 {fails}번 부딪혔습니다. 아저씨 머리에서 털싸움이 났습니다.", "한 가닥 입혼에서 혼은 담겼으나 자리는 이미 차 있었습니다."], ja: ["ただし髪の毛同士が{fails}回ぶつかりました。おじさんの頭で毛の喧嘩が起きました。", "一毛入魂で、魂は込もりましたが場所はもう埋まっていました。"], en: ["That said, hairs collided {fails} times. A hair fight broke out on his head.", "Plenty of soul, but the spot was already taken."] },
   chikuwa: { ko: ["다만 치쿠와 속에서 {wrong}번 엉뚱한 걸 눌렀습니다. 어묵 냄새에 취한 것 같습니다.", "콧수염 슬라임이 치쿠와 밖에서 손을 흔들었지만 못 보셨습니다."], ja: ["ただしちくわの中で{wrong}回違うものを押しました。練り物の香りに酔ったようです。", "ヒゲのスライムがちくわの外で手を振っていましたが、見えませんでした。"], en: ["That said, you tapped the wrong thing {wrong} times — fish-cake fumes, perhaps.", "The mustache slime waved at you from outside the tube. You missed it."] },
-  nohole: { ko: ["다만 공이 {holein}번이나 구멍에 쏙. 이 골프에서는 실격입니다.", "힘 조절 검사에서 공이 자꾸 저 멀리 여행을 떠났습니다."], ja: ["ただしボールが{holein}回も穴にスポッ。このゴルフでは失格です。", "力加減検査で、ボールがよく遠くへ旅立ちました。"], en: ["That said, {holein} balls dropped in. In THIS golf, that's a disqualification.", "In the power test, the ball kept leaving on long journeys."] },
+  nohole: { ko: ["다만 {sec}초 만에 공 3개가 쏙쏙쏙. 홀이 공을 너무 좋아합니다.", "홀인 금지 골프에서 홀인을 너무 많이 하셨습니다."], ja: ["ただし{sec}秒でボールが3つスポスポスポ。ホールがボールを好きすぎます。", "ホールイン禁止ゴルフで、ホールインしすぎました。"], en: ["That said, three balls dropped in by {sec}s. Your hole loves balls a little too much.", "Too many hole-ins in No Hole-in-One Golf."] },
   lever: { ko: ["다만 레버 기억은 {span}개에서 멈췄습니다. 지하 3층에서 구조 요청이 왔습니다.", "거꾸로 모드에서 뇌가 잠시 역주행했습니다."], ja: ["ただしレバー記憶は{span}本で止まりました。地下3階から救助要請が来ています。", "逆モードで脳が一時逆走しました。"], en: ["That said, your lever memory stopped at {span}. A rescue call came from B3.", "Your brain briefly drove the wrong way in reverse mode."] },
   burger: { ko: ["다만 버거가 {n}층에서 무너졌습니다. 소스가 바닥을 장식했습니다.", "버거 탑이 피사의 사탑보다 더 기울었습니다."], ja: ["ただしバーガーは{n}段で崩れました。ソースが床を飾りました。", "バーガータワーがピサの斜塔より傾きました。"], en: ["That said, the burger collapsed at {n} layers. The sauce decorated the floor.", "Your burger tower leaned harder than Pisa."] },
   bamboo: { ko: ["다만 판다가 {panda}번 위협받았습니다. 판다 협회에서 경고장이 왔습니다.", "대나무 마디를 {miss}번 그냥 보냈습니다. 대나무가 하늘까지 자랐습니다."], ja: ["ただしパンダが{panda}回危険にさらされました。パンダ協会から警告状が届きました。", "竹の節を{miss}回見送りました。竹が天まで伸びました。"], en: ["That said, pandas were endangered {panda} times. The Panda Society sent a warning.", "You let {miss} joints slip by. The bamboo reached the sky."] },
@@ -995,9 +1093,9 @@ const FLAG_RETEST = { ko: "일부 기록이 비정상 입력으로 감지되어 
 const HIGHLIGHT = {
   spotlight: (m) => m.ratio >= 90 ? [0, m.ratio - 70] : m.ratio <= 30 ? [1, -(40 - m.ratio) / 2] : null,
   butter: (m) => m.cov >= 85 ? [0, m.cov - 65] : m.drops >= 3 ? [1, -m.drops * 3] : null,
-  hair: (m) => m.perfect >= 3 ? [0, m.perfect * 5] : m.perfect === 0 && m.best >= 60 ? [1, -6] : null,
+  hair: (m) => m.clear >= 5 ? [0, 26] : m.clear === 0 && m.n != null ? [1, -8] : null,
   chikuwa: (m) => m.found === m.of && m.avg && m.avg <= 1800 ? [0, (2500 - m.avg) / 60] : m.found <= 2 ? [1, -(5 - m.found) * 3] : null,
-  nohole: (m) => m.nice >= 3 ? [0, m.nice * 6] : m.holein >= 3 ? [1, -m.holein * 4] : null,
+  nohole: (m) => !m.dead && m.hits === 0 ? [0, 25] : m.dead && m.sec < 12 ? [1, -(12 - m.sec)] : null,
   lever: (m) => m.span >= 8 ? [0, m.span * 2] : m.span <= 3 ? [1, -6] : null,
   burger: (m) => m.n >= 16 ? [0, 22 + m.perfect] : m.n <= 4 ? [1, -(6 - m.n) * 3] : null,
   bamboo: (m) => m.miss === 0 && m.panda === 0 ? [0, 24] : m.panda >= 2 ? [1, -m.panda * 5] : null,
@@ -1010,9 +1108,9 @@ const HIGHLIGHT = {
 const HL_TX = {
   spotlight: { ko: ["조명 유지 {ratio}% (조명감독급)", "조명 유지 {ratio}% (관객석 비춤)"], ja: ["照明キープ{ratio}%（照明監督級）", "照明キープ{ratio}%（客席を照らした）"], en: ["Spotlight kept {ratio}% (director-level)", "Spotlight kept {ratio}% (lit the audience)"] },
   butter: { ko: ["프라이팬 {cov}% 버터 코팅", "버터 {drops}번 투척"], ja: ["フライパン{cov}%バターコーティング", "バター{drops}回投てき"], en: ["{cov}% of the pan buttered", "Butter thrown overboard {drops}x"] },
-  hair: { ko: ["모공 정중앙 {perfect}번 명중", "머리카락 전부 빗나감"], ja: ["毛穴ど真ん中{perfect}回命中", "髪の毛が全部ハズレ"], en: ["{perfect} dead-center hair plants", "Every hair missed the pore"] },
+  hair: { ko: ["도는 머리 5단계 전부 성공", "머리카락 {n}가닥에서 털싸움 발생"], ja: ["回る頭5段階すべてクリア", "髪の毛{n}本で毛の喧嘩発生"], en: ["All 5 spinning-head stages cleared", "Hair fight after {n} hairs"] },
   chikuwa: { ko: ["치쿠와 속 5마리 평균 {avg}ms 발견", "콧수염 슬라임 {found}/{of}만 발견"], ja: ["ちくわの中で5匹を平均{avg}msで発見", "ヒゲのスライム{found}/{of}しか発見できず"], en: ["All 5 found in {avg}ms on average", "Only {found}/{of} mustache slimes found"] },
-  nohole: { ko: ["구멍 바로 앞 정지 {nice}번", "금지된 홀인 {holein}번"], ja: ["穴の直前ストップ{nice}回", "禁断のホールイン{holein}回"], en: ["{nice} stops right at the edge", "{holein} forbidden hole-ins"] },
+  nohole: { ko: ["골프공 30초 무피격 완주", "{sec}초 만에 홀인 3번"], ja: ["ゴルフボール30秒ノーダメージ完走", "{sec}秒でホールイン3回"], en: ["30s with zero hole-ins", "3 hole-ins by {sec}s"] },
   lever: { ko: ["레버 {span}개 순서 완벽 기억", "레버 {span}개에서 길 잃음"], ja: ["レバー{span}本の順番を完璧に記憶", "レバー{span}本で迷子"], en: ["Perfectly recalled {span} levers", "Got lost at {span} levers"] },
   burger: { ko: ["버거 16층 완공 (퍼펙트 {perfect})", "버거 {n}층에서 붕괴"], ja: ["バーガー16段完成（パーフェクト{perfect}）", "バーガー{n}段で崩壊"], en: ["16-layer burger complete ({perfect} perfect)", "Burger collapsed at {n} layers"] },
   bamboo: { ko: ["대나무 미스 0 · 판다 무사", "판다 {panda}마리 위협"], ja: ["竹ミス0・パンダ無事", "パンダ{panda}匹を脅かした"], en: ["Zero misses · every panda safe", "Endangered {panda} pandas"] },
