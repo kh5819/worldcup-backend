@@ -47,7 +47,7 @@ const st0 = await emit(A, "rift:start", { code }); ok(st0.ok, "출발");
 await sleep(300);
 const room = _riftTest.ROOMS.get(code);
 ok(room.run && room.run.players.length === 4 && room.run.mode === "coop", "4인 판 시작");
-ok(room.run.hpMult === 4 && Math.abs(room.run.dmgMult - 1.9) < 1e-9, "몬스터 체력 ×4 · 공격 +90%");
+ok(room.run.hpMult === 5 && Math.abs(room.run.dmgMult - 3.25) < 1e-9, "몬스터 체력 ×4×1.25 · 공격 +75%/명 (12-03 협동 난이도 상향)");
 ok(bots.every((b) => b.run), "모두 상태 받음");
 // 2) 부정 행동
 const sp = await emit(E5, "rift:join", { code, name: "관전" }); ok(sp.ok && sp.spectator, "게임 중 입장 = 관전");

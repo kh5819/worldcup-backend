@@ -35,7 +35,7 @@ export function newRun({ seed, chars, names = [], diff = "normal", mode = "solo"
   if (!Array.isArray(chars) || !chars.length || chars.length > 4) throw new Error("BAD_CHAR");
   const n = chars.length, df = D.DIFF[diff];
   const run = { v: CORE_VERSION, dv: D.VERSION, seed: seed >>> 0, rs: hashSeed(`rift:${seed >>> 0}`), diff, mode, region: "forest", nuid: 1,
-    hpMult: df.hp * n, dmgMult: df.dmg * (1 + 0.3 * (n - 1)),   // 협동: 인원수만큼 적 체력 ×n · 공격 +30%/명
+    hpMult: df.hp * n * (n > 1 ? 1.25 : 1), dmgMult: df.dmg * (1 + 0.75 * (n - 1)),   // 협동: 적 체력 ×인원수×1.25 · 공격 +75%/명 (12-03: 2인이 혼자보다 훨씬 쉬워서 올림 — 봇 2인 클리어 65%→약 10%)
     floor: -1, at: null, phase: "map", map: null, players: [], cb: null, room: null, over: null, seenEv: [], turnTotal: 0, log: [], ri: 0, base: 0 };
   run.region = D.ORDER?.[0] || "forest";
   chars.forEach((c, i) => {

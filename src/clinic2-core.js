@@ -5,7 +5,7 @@
 // 외부 import 금지 — 이 파일 하나로 돌아가야 서버에서도 그대로 씀
 // =========================
 
-export const CORE_VERSION = 5;   // 2탄 1: 병맛 검사 13종 · 2: 홀인 금지 = 홀을 움직여 공 피하기 · 3: 한 가닥 입혼 = 도는 머리에 꽂기, 코털·치킨무·대나무 어렵게, 라면 그릇 4종·출렁 수도 (12-03) · 4: 라면 → 휴지 뽑기 러시 (12-03) · 5: 대나무 썰기 → 대나무 오르기
+export const CORE_VERSION = 6;   // 2탄 1: 병맛 검사 13종 · 2: 홀인 금지 = 홀을 움직여 공 피하기 · 3: 한 가닥 입혼 = 도는 머리에 꽂기, 코털·치킨무·대나무 어렵게, 라면 그릇 4종·출렁 수도 (12-03) · 4: 라면 → 휴지 뽑기 러시 (12-03) · 5: 대나무 썰기 → 대나무 오르기 · 6: 대나무 오르기 어렵게 (가지 촘촘·체력 빨리 줄고·만점 160마디, 12-03)
 
 // ---------- 공통 ----------
 export function rng(seed) {
@@ -248,12 +248,12 @@ const GEN = {
     let last = 0, run = 0;
     while (br.length < 400) {
       const k = br.length / 400;
-      let b = R() < 0.42 + k * 0.25 ? (R() < 0.5 ? -1 : 1) : 0;
+      let b = R() < 0.55 + k * 0.3 ? (R() < 0.5 ? -1 : 1) : 0;   // 6: 가지 더 촘촘
       if (b && b === last) run++; else run = 0;
-      if (run >= 3) b = 0;                                  // 같은 쪽 가지가 너무 길게 이어지지 않게
+      if (run >= 4) b = 0;                                  // 같은 쪽 가지가 너무 길게 이어지지 않게
       br.push(b); last = b;
     }
-    return { dur: 25000, br, e0: 1, drain0: 0.1, drainK: 0.011, gain: 0.065, lives: 3, stun: 380 };
+    return { dur: 25000, br, e0: 1, drain0: 0.14, drainK: 0.022, gain: 0.06, lives: 3, stun: 520 };   // 6: 체력 더 빨리 줄고 쿵 멈춤 길게
   },
   bambooOld: (R) => {
     const nodes = [];
@@ -760,7 +760,7 @@ const SCORE = {
     const r = climbReplay(spec, c);
     let fast = 0; for (let i = 1; i < r.okT.length; i++) if (r.okT[i] - r.okT[i - 1] < 45) fast++;
     const flags = fast > 15 ? ["MACRO_SPEED"] : [];
-    const score = curve(r.h, [[0, 0], [15, 12], [35, 32], [55, 50], [75, 66], [95, 80], [115, 91], [135, 100]]);
+    const score = curve(r.h, [[0, 0], [15, 12], [35, 32], [55, 50], [75, 66], [95, 80], [120, 91], [160, 100]]);   // 6: 만점 160마디
     return { score, m: { h: r.h, hits: r.hits, sec: Math.round(r.end / 100) / 10, out: r.out }, flags };
   },
 

@@ -245,7 +245,7 @@ const emit = (s, ev, p) => new Promise((res) => s.emit(ev, p, res));
       }
     }
   }
-  ok(C.CORE_VERSION === 5, "2탄 CORE_VERSION");
+  ok(C.CORE_VERSION === 6, "2탄 CORE_VERSION");
 }
 
 io.close(); server.close();

@@ -6,6 +6,7 @@
 import { HOME, DONE, forwardPaths, distLeft, throwSticks, sticksFor, isBonus, RES_LABEL } from "./yut-core.js";
 import { AUG, AUGS, rollOffer } from "./yut-augs.js";
 import { Expansion, XAUG, XAUGS, blockedBy } from "./yut-expand.js";
+import { Land } from "./yut-land.js";
 /** 기존 증강 + 확장 증강 정의 찾기 */
 const A = (id) => AUG[id] || XAUG[id];
 
@@ -22,8 +23,8 @@ export class YutGame {
    */
   constructor(players, opts = {}, rng = Math.random) {
     this.rng = rng;
-    this.mode = opts.mode === "classic" ? "classic" : opts.mode === "expand" ? "expand" : "augment";
-    this.augOn = this.mode !== "classic"; // 증강 규칙이 켜진 모드 (augment·expand)
+    this.mode = ["classic", "expand", "land"].includes(opts.mode) ? opts.mode : "augment";
+    this.augOn = this.mode === "augment" || this.mode === "expand"; // 증강 규칙이 켜진 모드 (augment·expand)
     this.pieceCount = Math.max(1, Math.min(4, opts.pieces || 4));
     this.backdo = opts.backdo !== false;
     this.maxAugs = Math.max(1, Math.min(6, opts.maxAugs || 4));
@@ -41,7 +42,7 @@ export class YutGame {
     this.teamIdx = 0; this.round = 1; this.turnNo = 0;
     this.phase = "init"; this.pickIdx = -1; this.cur = null; this.events = []; this.winner = null; this.ranking = null; this.lastPickRound = 0;
     this.firstEntry = new Set(); // 안전한 출발: 팀별 첫 출발 한 번
-    this.x = this.mode === "expand" ? new Expansion(this, opts) : null;
+    this.x = this.mode === "expand" ? new Expansion(this, opts) : this.mode === "land" ? new Land(this, opts) : null; // 영토전(land)도 같은 훅 자리
   }
 
   // ---------------- 진행 ----------------
@@ -127,15 +128,20 @@ export class YutGame {
     const me = this.players.get(this.cur.uid);
     if (me) me.armed.split = false, me.armed.invincibleMarch = false, me.armed.pathWarp = false;
     this.cur = null;
+    // 다음 팀 (영토전 하드 모드에서 탈락한 팀은 건너뜀)
+    for (let k = 0; k < this.teams.length; k++) {
     this.teamIdx = (this.teamIdx + 1) % this.teams.length;
     if (this.teamIdx === 0) {
       this.round++;
       if (this.x) this.x.onRoundEnd(this.round);
+      if (this.phase === "over") return; // 영토전: 제한 바퀴가 끝나 점수로 끝남
       // 증강 고르기: 시작 + pickEvery 라운드마다, 최대 보유 수까지
       if (this.augOn && this.round - this.lastPickRound >= this.pickEvery && [...this.players.values()].some(p => p.augs.length < this.maxAugs)) {
         this.startPick(this.pickIdx + 1);
         return;
       }
+    }
+    if (!this.teams[this.teamIdx].out) break;
     }
     this.startTurn();
   }
@@ -207,6 +213,8 @@ export class YutGame {
   /** 던질 게 없으면 이동 단계로, 쓸 수 있는 결과가 없으면 버리고, 다 끝나면 차례 넘김 */
   settle() {
     const c = this.cur; if (!c || this.phase === "over") return;
+    if (this.teams[c.team]?.out) { c.pending = []; c.throws = 0; c.choice = null; this.endTurn(); return; } // 영토전 하드 모드: 이번 차례에 파산 탈락
+    if (this.x?.blocking?.()) { c.phase = "decide"; return; } // 영토전: 땅 인수 고르는 중
     if (c.throws > 0 && !c.choice) { c.phase = "throw"; return; }
     if (c.choice) return;
     c.phase = "move";
@@ -410,6 +418,7 @@ export class YutGame {
       return { team: t.id, members: t.members, finished: real.filter(p => p.pos === DONE).length, left: real.reduce((s, p) => s + (p.pos === HOME ? 21 : distLeft(p.pos, this.prevOf(p))), 0) };
     });
     rows.sort((a, b) => (b.team === winTeam) - (a.team === winTeam) || b.finished - a.finished || a.left - b.left);
+    if (this.x?.rankRows) this.x.rankRows(rows, winTeam);
     rows.forEach((r, i) => (r.rank = i + 1));
     this.ranking = rows;
     this.emit("over", { winner: winTeam, ranking: rows });
@@ -628,14 +637,15 @@ export class YutGame {
     return {
       mode: this.mode, phase: this.phase, round: this.round, pickIdx: this.pickIdx, backdo: this.backdo, pieceCount: this.pieceCount, maxAugs: this.maxAugs, pickEvery: this.pickEvery,
       teams: this.teams.map(t => ({ id: t.id, members: t.members, defense: t.defense, reserve: t.reserve.length, left: this.teamLeft(t.id) })),
-      pieces: this.pieces.map(p => ({ id: p.id, team: p.team, pos: p.pos, prev: this.prevOf(p), clone: !!p.clone, ttl: p.ttl || 0, shield: p.shield || 0, guard: p.guard || 0, blocked: !!p.blocked, ...(this.x ? { xp: p.xp || 0, lv: p.lv || 1, evo: p.evo || null, evoPick: !!p.evoPick, frozen: p.frozen || 0, slow: p.slow || 0, confused: !!p.confused, boost: !!p.boost, capAt: p.capAt ?? null } : {}) })),
+      pieces: this.pieces.map(p => ({ id: p.id, team: p.team, pos: p.pos, prev: this.prevOf(p), clone: !!p.clone, ttl: p.ttl || 0, shield: p.shield || 0, guard: p.guard || 0, blocked: !!p.blocked, ...(this.mode === "expand" ? { xp: p.xp || 0, lv: p.lv || 1, evo: p.evo || null, evoPick: !!p.evoPick, frozen: p.frozen || 0, slow: p.slow || 0, confused: !!p.confused, boost: !!p.boost, capAt: p.capAt ?? null } : {}) })),
       players: [...this.players.values()].map(p => ({ id: p.id, team: p.team, augs: p.augs.map(a => ({ id: a.id, charges: a.charges })), armed: Object.keys(p.armed).filter(k => p.armed[k] && (p.id === viewer || k !== "fateSteal" || !!(this.x && me && this.x.abilityOf(me.team) === "strategy"))), picking: this.phase === "pick" && !p.picked, luckyDo: p.luckyDo, stats: { captures: p.stats.captures, yut: p.stats.yut, mo: p.stats.mo, finished: p.stats.finished } })),
       cur: c ? { uid: c.uid, team: c.team, phase: c.phase, throws: c.throws, pending: c.pending.map(x => ({ r: x.r, src: x.src })), choice: c.choice && viewer === c.uid ? c.choice.map(x => x.result) : (c.choice ? [] : null), canUndo: !!c.snap, groupWith: c.groupWith, revenge: c.revenge } : null,
       moves,
       offer: me && this.phase === "pick" && !me.picked ? me.offer : null,
       refresh: me ? me.refresh : 0,
       winner: this.winner, ranking: this.ranking,
-      x: this.x ? this.x.publicState(me ? me.team : null, !me) : null,
+      x: this.mode === "expand" ? this.x.publicState(me ? me.team : null, !me) : null,
+      land: this.mode === "land" ? this.x.publicState() : null,
     };
   }
   resultStats() {

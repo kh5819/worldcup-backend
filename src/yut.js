@@ -2,7 +2,7 @@
 // 플듀 증강 윷놀이 — 멀티 방·턴 진행 (2026-11-15)
 // · 규칙·증강 판정은 yut-engine.js (서버 권한). 여기선 방·대기실·관전·재접속·AI·시간 제한
 // · 개인전 2~8인 / 팀전 2:2·3:3·4:4 (팀원이 말 4개를 같이 쓰고 번갈아 던짐), 게스트 가능, 혼자 AI 대결(soloAi)
-// · 모드: classic(일반) · augment(기존 증강) · expand(증강 확장전 — 특수 윷판·진화·함정·팀 능력·보스·확장 증강, yut-expand.js)
+// · 모드: classic(일반) · augment(기존 증강) · expand(증강 확장전 — 특수 윷판·진화·함정·팀 능력·보스·확장 증강, yut-expand.js) · land(🏙️ 영토전 — 땅·통행료·랜드마크, yut-land.js)
 // · 이벤트 prefix 'yut:*'
 // =========================
 import { createFlight } from "./create-flight.js";
@@ -12,10 +12,40 @@ import { YutGame, aiChooseMove, aiChooseAug, aiChooseChoice } from "./yut-engine
 import { AUGS, AUG, RARITY } from "./yut-augs.js";
 import { NODE_XY, EDGES, RES_LABEL } from "./yut-core.js";
 import { XAUGS, XAUG, X_META, MAPS } from "./yut-expand.js";
-const MODES = ["classic", "augment", "expand"];
+import { LAND, LAND_META } from "./yut-land.js";
+const MODES = ["classic", "expand", "land"]; // 12-03: 증강 윷놀이(augment)는 고르기에서 뺌 — 확장전·기본·영토전 3개
+const LAND_ROUNDS = LAND.rounds;
 const MAP_OPTS = ["random", ...Object.keys(MAPS)];
 
 const rooms = new Map(), invites = new Map(), userRoom = new Map();
+let SB = null;
+// ---------------- 영토전 랭킹 (yut_land_scores) ----------------
+/** 끝난 판의 사람 점수 저장 (봇 제외, 게스트 포함) */
+function saveLand(room, g) {
+  if (!SB) return;
+  try {
+    const ps = g.x.publicState(); const rows = [];
+    const won = (team) => g.winner === team;
+    for (const p of g.players.values()) {
+      const m = room.players.get(p.id); if (!m || m.isBot) continue;
+      rows.push({ user_id: String(p.id).slice(0, 80), nickname: String(m.name || "").slice(0, 20), is_guest: !!m.isGuest, score: ps.scores[p.team] | 0, lands: Object.values(ps.tiles).filter(t => t.o === p.team).length, coins: ps.coins[p.team] | 0,
+        rounds: g.x.limit, players: g.teams.length, team_mode: room.teamMode === "team", won: won(p.team), hard: !!ps.hard, solo: !!room.soloAi, end_by: ps.endBy || null });
+    }
+    const q = rows.length ? SB.from("yut_land_scores") : null;
+    if (q && typeof q.insert === "function") q.insert(rows).then(({ error }) => { if (error) console.error("[yut land save]", error.message); }, () => {});
+  } catch (e) { console.error("[yut land save]", e); }
+}
+async function landRanking(sb, rounds, me) {
+  const r = LAND.rounds.includes(rounds) ? rounds : LAND.defRounds;
+  if (!sb) return { ok: true, rounds: r, rows: [] };
+  try {
+    const { data, error } = await sb.from("yut_land_scores").select("user_id, nickname, is_guest, score, lands, players, won, hard, created_at").eq("rounds", r).order("score", { ascending: false }).limit(400);
+    if (error) return { ok: false, error: "QUERY_FAIL" };
+    const seen = new Set(), rows = [];
+    for (const x of data || []) { if (seen.has(x.user_id)) continue; seen.add(x.user_id); rows.push({ nickname: x.nickname, guest: x.is_guest, score: x.score, lands: x.lands, players: x.players, won: x.won, hard: x.hard, at: x.created_at, me: x.user_id === me }); if (rows.length >= 50) break; }
+    return { ok: true, rounds: r, rows };
+  } catch { return { ok: false, error: "INTERNAL" }; }
+}
 const TURN_SECS = [0, 30, 45, 60, 90];
 const PICK_SEC = 25, DC_AUTO_MS = 6000, LOBBY_DC_MS = 15000, EMPTY_MS = 90000, ENDED_MS = 10 * 60000, MAX_SPEC = 30, MAX_NICK = 12;
 const BOT_MS = [650, 1150];
@@ -27,7 +57,7 @@ function genCode() { for (let i = 0; i < 50; i++) { const c = String(Math.floor(
 const metaAug = (a, exp) => ({ id: a.id, rarity: a.rarity, icon: a.icon, name: a.name, kind: a.kind, charges: a.charges ?? null, cap: a.cap ?? null, target: a.target || null, cond: a.cond, effect: a.effect, duration: a.duration, desc: a.desc, fx: a.fx || null, exp: !!exp });
 const META = {
   augs: [...AUGS.map(({ id }) => metaAug(AUG[id])), ...XAUGS.map(({ id }) => metaAug(XAUG[id], true))],
-  rarity: RARITY, nodes: NODE_XY, edges: EDGES, resLabel: RES_LABEL, x: X_META,
+  rarity: RARITY, nodes: NODE_XY, edges: EDGES, resLabel: RES_LABEL, x: X_META, land: LAND_META,
 };
 
 function newMember(id, name, o = {}) { return { id, name, avatar: o.avatar || null, isBot: !!o.isBot, isGuest: !!o.isGuest, connected: !o.isBot, left: false, sockId: o.sockId || null, dcAt: 0, team: o.team ?? 0 }; }
@@ -41,7 +71,7 @@ function publicRoom(room, viewer) {
   const meM = viewer ? room.players.get(viewer) : null;
   return {
     id: room.id, code: room.inviteCode, hostId: room.hostUserId, status: room.status, soloAi: !!room.soloAi,
-    opts: { mode: room.mode, teamMode: room.teamMode, maxPlayers: room.maxPlayers, pieces: room.pieces, backdo: room.backdo, maxAugs: room.maxAugs, pickEvery: room.pickEvery, turnSec: room.turnSec, map: room.map, traps: room.traps },
+    opts: { mode: room.mode, teamMode: room.teamMode, maxPlayers: room.maxPlayers, pieces: room.pieces, backdo: room.backdo, maxAugs: room.maxAugs, pickEvery: room.pickEvery, turnSec: room.turnSec, map: room.map, traps: room.traps, landRounds: room.landRounds, landHard: !!room.landHard },
     members: room.order.map(uid => { const m = room.players.get(uid); return { id: m.id, name: m.name, avatar: m.avatar, isBot: m.isBot, isGuest: m.isGuest, connected: m.connected, left: m.left, team: m.team }; }),
     spectators: room.spectators.size,
     me: viewer || null, spectating: !!(viewer && !meM && room.spectators.has(viewer)),
@@ -129,7 +159,8 @@ function botStep(io, room, turnNo, fast = false) {
   if (m?.isBot && !fast) { const a = aiChooseAug(g); if (a && Math.random() < 0.8) { const r = a.ability ? g.x.useAbility(uid, a) : g.useAug(uid, a.id, a); acted = r.ok; } }
   if (!acted && m?.isBot && !fast && g.x) { for (const pc of g.pieces) if (pc.evoPick && pc.team === c.team) g.x.autoEvo(pc); }
   if (!acted) {
-    if (c.choice) g.choose(uid, aiChooseChoice(g));
+    if (c.phase === "decide" && g.mode === "land") g.x.decide(uid, g.x.aiDecide()); // 영토전: 땅 인수
+    else if (c.choice) g.choose(uid, aiChooseChoice(g));
     else if (c.phase === "throw") g.throw(uid);
     else { const mv = aiChooseMove(g); if (mv) g.move(uid, mv); else return; }
   }
@@ -150,7 +181,9 @@ function finish(io, room) {
     mode: g.mode, winner: g.winner, teamMode: room.teamMode,
     ranking: g.ranking.map(r => ({ ...r, members: r.members.map(uid => ({ id: uid, name: room.players.get(uid)?.name || "?", avatar: room.players.get(uid)?.avatar || null, isBot: !!room.players.get(uid)?.isBot })) })),
     players: stats.map(s => ({ ...s, name: room.players.get(s.id)?.name || "?" })),
+    land: g.mode === "land" ? g.x.publicState() : null,
   };
+  if (g.mode === "land") saveLand(room, g);
   emitAll(io, room, "yut:end", room.result);
   emitState(io, room);
   if (room.endTimer) clearTimeout(room.endTimer);
@@ -163,7 +196,7 @@ function startGame(io, room) {
   else room.order.forEach((uid, i) => (room.players.get(uid).team = i));
   // 팀전 순서: 팀을 번갈아 (엔진이 팀 순서대로 돌고 팀 안에서 번갈아 던짐)
   const players = room.order.map(uid => { const m = room.players.get(uid); return { id: uid, name: m.name, team: m.team, isBot: m.isBot }; });
-  room.game = new YutGame(players, { mode: room.mode, pieces: room.pieces, backdo: room.backdo, maxAugs: room.maxAugs, pickEvery: room.pickEvery, map: room.map === "random" ? null : room.map, traps: room.traps });
+  room.game = new YutGame(players, { mode: room.mode, pieces: room.pieces, backdo: room.backdo, maxAugs: room.maxAugs, pickEvery: room.pickEvery, map: room.map === "random" ? null : room.map, traps: room.traps, rounds: room.landRounds, hard: !!room.landHard });
   room.status = "playing"; room.result = null; room.timerKey = null; room.dlTurn = 0; room.dlAt = 0;
   emitAll(io, room, "yut:start", { mode: room.mode });
   room.game.start();
@@ -218,6 +251,7 @@ function attach(io, socket, room, m) {
 function limits(room) { return room.teamMode === "team" ? [4, 6, 8] : [2, 3, 4, 5, 6, 7, 8]; }
 
 export function registerYut(io, supabaseAdmin) {
+  SB = supabaseAdmin;
   io.on("connection", (socket) => {
     const me = socket.user; if (!me) return;
     const myRoom = () => { const id = userRoom.get(me.id); const r = id ? rooms.get(id) : null; return r && (r.players.has(me.id) || r.spectators.has(me.id)) ? r : null; };
@@ -233,7 +267,7 @@ export function registerYut(io, supabaseAdmin) {
       const teamMode = pl.teamMode === "team" ? "team" : "ffa";
       const room = {
         id, inviteCode: genCode(), hostUserId: me.id, status: "lobby", soloAi: pl.soloAi === true, isPublic: false,
-        mode: MODES.includes(pl.mode) ? pl.mode : "augment", teamMode, map: MAP_OPTS.includes(pl.map) ? pl.map : "random", traps: pl.traps === "hidden" ? "hidden" : "open", maxPlayers: teamMode === "team" ? 4 : 4,
+        mode: MODES.includes(pl.mode) ? pl.mode : "expand", teamMode, map: MAP_OPTS.includes(pl.map) ? pl.map : "random", traps: pl.traps === "hidden" ? "hidden" : "open", landRounds: LAND_ROUNDS.includes(Number(pl.landRounds)) ? Number(pl.landRounds) : LAND.defRounds, landHard: pl.landHard === true, maxPlayers: teamMode === "team" ? 4 : 4,
         pieces: [2, 3, 4].includes(Number(pl.pieces)) ? Number(pl.pieces) : 4, backdo: pl.backdo !== false,
         maxAugs: [2, 3, 4, 5, 6].includes(Number(pl.maxAugs)) ? Number(pl.maxAugs) : 4, pickEvery: [3, 4, 5, 6].includes(Number(pl.pickEvery)) ? Number(pl.pickEvery) : 4,
         turnSec: TURN_SECS.includes(Number(pl.turnSec)) ? Number(pl.turnSec) : 60,
@@ -293,6 +327,8 @@ export function registerYut(io, supabaseAdmin) {
       if (MODES.includes(pl.mode)) room.mode = pl.mode;
       if (MAP_OPTS.includes(pl.map)) room.map = pl.map;
       if (pl.traps === "open" || pl.traps === "hidden") room.traps = pl.traps;
+      if (LAND_ROUNDS.includes(Number(pl.landRounds))) room.landRounds = Number(pl.landRounds);
+      if (typeof pl.landHard === "boolean") room.landHard = pl.landHard;
       if ((pl.teamMode === "team" || pl.teamMode === "ffa") && pl.teamMode !== room.teamMode) {
         if (pl.teamMode === "ffa" && room.players.size > 8) return { ok: false, error: "FFA_MAX6" };
         room.teamMode = pl.teamMode;
@@ -357,9 +393,12 @@ export function registerYut(io, supabaseAdmin) {
     socket.on("yut:aug", act((g, pl) => g.useAug(me.id, String(pl.id || ""), { pieceId: pl.pieceId, targetId: pl.targetId, pieceId2: pl.pieceId2, node: Number(pl.node), steps: Number(pl.steps), pathIdx: Number(pl.pathIdx) || 0, ri: Number.isInteger(pl.ri) ? pl.ri : undefined, value: Number(pl.value) })));
     socket.on("yut:pick", act((g, pl) => pl.refresh ? g.refreshOffer(me.id) : g.pick(me.id, String(pl.id || ""))));
     // 확장전: 팀 능력 고르기(첫 증강 고르기 때) · 팀 능력 쓰기 · 말 진화 고르기
-    socket.on("yut:teamAbility", act((g, pl) => g.x && g.phase === "pick" ? g.x.setAbility(me.id, String(pl.id || "")) : { ok: false, error: "NOT_ALLOWED" }));
-    socket.on("yut:ability", act((g, pl) => g.x ? g.x.useAbility(me.id, { pieceId: pl.pieceId, targetId: pl.targetId, pieceId2: pl.pieceId2, node: Number(pl.node), ri: Number.isInteger(pl.ri) ? pl.ri : undefined }) : { ok: false, error: "NOT_ALLOWED" }));
-    socket.on("yut:evo", act((g, pl) => g.x && g.phase === "play" ? g.x.chooseEvo(me.id, String(pl.pieceId || ""), String(pl.evo || "")) : { ok: false, error: "NOT_ALLOWED" }));
+    socket.on("yut:teamAbility", act((g, pl) => g.mode === "expand" && g.phase === "pick" ? g.x.setAbility(me.id, String(pl.id || "")) : { ok: false, error: "NOT_ALLOWED" }));
+    socket.on("yut:ability", act((g, pl) => g.mode === "expand" ? g.x.useAbility(me.id, { pieceId: pl.pieceId, targetId: pl.targetId, pieceId2: pl.pieceId2, node: Number(pl.node), ri: Number.isInteger(pl.ri) ? pl.ri : undefined }) : { ok: false, error: "NOT_ALLOWED" }));
+    // 영토전: 땅 인수할지 고르기 · 랭킹
+    socket.on("yut:landBuy", act((g, pl) => g.mode === "land" ? g.x.decide(me.id, pl.yes === true) : { ok: false, error: "NOT_ALLOWED" }));
+    socket.on("yut:landRanking", guard(async (pl, cb) => cb(await landRanking(supabaseAdmin, Number(pl.rounds), me.id))));
+    socket.on("yut:evo", act((g, pl) => g.mode === "expand" && g.phase === "play" ? g.x.chooseEvo(me.id, String(pl.pieceId || ""), String(pl.evo || "")) : { ok: false, error: "NOT_ALLOWED" }));
     // 지금 고르는 말·길 미리 보기를 다른 사람에게 (판정 없음)
     socket.on("yut:hover", (pl) => {
       if (hoverFast()) return;
