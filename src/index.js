@@ -28,6 +28,9 @@ import { registerClinic } from "./clinic.js";
 import { registerClinicMulti } from "./clinic-multi.js";
 import { registerClinicBroadcast } from "./clinic-broadcast.js";
 import { memberProfile as clinicMemberProfile } from "./clinic.js";
+import { registerClinic as registerClinic2, memberProfile as clinic2MemberProfile } from "./clinic2.js";
+import { registerClinicMulti as registerClinic2Multi } from "./clinic2-multi.js";
+import { registerClinicBroadcast as registerClinic2Broadcast } from "./clinic2-broadcast.js";
 import { registerIq, memberProfile as iqMemberProfile } from "./iq.js";
 import { registerIqMulti } from "./iq-multi.js";
 import { registerIqBroadcast } from "./iq-broadcast.js";
@@ -11292,6 +11295,10 @@ registerMysteryMulti(io, supabaseAdmin);
 registerClinic(io, supabaseAdmin, app, { getOptionalUser });
 registerClinicMulti(io, supabaseAdmin);
 registerClinicBroadcast(io, supabaseAdmin, app, { memberProfile: clinicMemberProfile });
+// 병맛 에이징 커브 진단소 2탄 — clinic2:* / clm2:* / clinic2:bc:* 이벤트 + /clinic2/* REST (1탄과 같은 구조, 검사 13종만 다름)
+registerClinic2(io, supabaseAdmin, app, { getOptionalUser });
+registerClinic2Multi(io, supabaseAdmin);
+registerClinic2Broadcast(io, supabaseAdmin, app, { memberProfile: clinic2MemberProfile });
 // 플듀 IQ 테스트 진단소 — iq:* / iqm:* / iq:bc:* 이벤트 + /iq/* REST, 정답·채점은 서버만
 registerIq(io, supabaseAdmin, app, { getOptionalUser });
 registerIqMulti(io, supabaseAdmin);
