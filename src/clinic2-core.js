@@ -1314,6 +1314,7 @@ const WARD = [
   [45, { ko: ["평균의 신 병동", "무난 운행 병동"], ja: ["平均の神病棟", "無難運行病棟"], en: ["Ward of the Average", "Smooth Operation Ward"] }],
   [0, { ko: ["예열 필요 병동", "절전 모드 병동"], ja: ["ウォームアップ必要病棟", "省電力モード病棟"], en: ["Warm-up Needed Ward", "Power-saving Ward"] }],
 ];
+const soleLast = (ranking) => { const l = ranking[ranking.length - 1]; return ranking.length >= 2 && l.rank > 1 ? l.id : null; }; // 모두 같은 점수면 최하위 특별 진단 안 줌 (바닥 동점은 기존 순서 기준)
 export function groupReport(players, tests, seed = 1, lang = "ko") {
   const R = rng(seed ^ 0x51ed27);
   const perTest = {};
@@ -1321,7 +1322,7 @@ export function groupReport(players, tests, seed = 1, lang = "ko") {
     const rows = players.map((p) => ({ id: p.id, score: p.results?.[tid]?.score ?? 0 })).sort((a, b) => b.score - a.score);
     let rank = 0, prev = null;
     rows.forEach((r, i) => { if (r.score !== prev) rank = i + 1; r.rank = rank; prev = r.score; });
-    perTest[tid] = { rows, mvp: rows[0] && rows[0].score > 0 ? rows[0].id : null };
+    perTest[tid] = { rows, mvp: rows[0] && rows[0].score > 0 && !(rows.length >= 2 && rows.every((x) => x.score === rows[0].score)) ? rows[0].id : null };
   }
   const order = [...players].sort((a, b) => b.total - a.total || a.phys - b.phys);
   let rank = 0, prev = null;
@@ -1341,7 +1342,7 @@ export function groupReport(players, tests, seed = 1, lang = "ko") {
   return {
     perTest, ranking, drama, crush, avgTotal, avgPhys, ward: pk(wardRow, lang)[wardIdx], wardIdx,
     lastRx: players.length >= 2 ? pk(LAST_RX, lang)[lastIdx] : null, lastIdx,
-    lastId: players.length >= 2 ? ranking[ranking.length - 1].id : null,
+    lastId: soleLast(ranking),
   };
 }
 // 저장된 단체 보고서 글자만 보는 사람 언어로

@@ -77,7 +77,7 @@ const ROUND_TITLE = { snipe: "타깃 저격수", tug: "돌격 타이밍 장인",
 export function groupReport(people, tests) {
   const ranking = [...people].sort((a, b) => b.total - a.total).map((x, i, arr) => ({ id: x.id, total: x.total, rank: arr.findIndex((y) => y.total === x.total) + 1 }));
   const awards = [];
-  if (people.length) awards.push({ key: "mvp", title: "MVP", desc: "가장 높은 게임 센스", id: ranking[0].id, value: ranking[0].total });
+  for (const w of ranking.filter((x) => x.rank === 1 && x.total > 0)) awards.push({ key: "mvp", title: "MVP", desc: "가장 높은 게임 센스", id: w.id, value: w.total });
   // 특별상: 정해진 능력·검사 점수가 가장 높은 사람 (동점이면 총점 높은 사람)
   const SPECIAL = [["strat", "최고의 전략가", "area"], ["minimap", "미니맵 수호자", "test"], ["crisis", "위기 탈출왕", "area"], ["teamfight", "한타의 지배자", "test"], ["combat", "한타의 지배자", "area"], ["boss", "보스 패턴 해독자", "test"], ["snipe", "타깃 저격수", "test"], ["info", "정보 처리의 신", "area"], ["multi", "멀티태스킹 사령관", "area"], ["situ", "상황 판단의 달인", "area"]];
   const given = new Set();
@@ -87,7 +87,7 @@ export function groupReport(people, tests) {
     const top = [...people].sort((x, y) => val(y) - val(x) || y.total - x.total)[0]; if (!top || val(top) < 15) continue;   // 너무 낮은 점수로 주는 상은 어색하므로 15점 이상만
     awards.push({ key: k, title, desc: kind === "area" ? C.AREA_NAME[k] : C.TESTS[k].name, id: top.id, value: val(top) }); given.add(title);
   }
-  if (people.length >= 2) { const sd = (x) => { const v = tests.map((t) => x.scores[t] ?? 0), m = v.reduce((a, b) => a + b, 0) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length); }; const st = [...people].sort((a, b) => sd(a) - sd(b))[0]; awards.push({ key: "steady", title: "꾸준함 상", desc: "검사마다 점수 차이가 가장 적음", id: st.id, value: Math.round(sd(st)) }); }
+  if (people.length >= 2) { const sd = (x) => { const v = tests.map((t) => x.scores[t] ?? 0), m = v.reduce((a, b) => a + b, 0) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length); }; const st = [...people].sort((a, b) => sd(a) - sd(b))[0], sds = people.map(sd); if (st.total > 0 && !sds.every((v) => v === sds[0])) awards.push({ key: "steady", title: "꾸준함 상", desc: "검사마다 점수 차이가 가장 적음", id: st.id, value: Math.round(sd(st)) }); }
   // 역전의 주인공: 첫 라운드 종합 순위보다 최종 순위가 가장 많이 오른 사람
   const climb = people.filter((x) => x.trail?.length >= 2).map((x) => ({ id: x.id, up: x.trail[0] - (ranking.find((r) => r.id === x.id)?.rank ?? x.trail[0]) })).sort((a, b) => b.up - a.up)[0];
   if (climb && climb.up >= 2) awards.push({ key: "comeback", title: "역전의 주인공", desc: "첫 라운드보다 순위가 가장 많이 오름", id: climb.id, value: climb.up });

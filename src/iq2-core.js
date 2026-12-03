@@ -343,6 +343,7 @@ const WARD = [
   [40, { ko: ["평균의 신 연구실", "무난한 생각 공방"], ja: ["平均の神研究室", "無難な思考工房"], en: ["Lab of the Average", "Steady Thinking Workshop"] }],
   [0, { ko: ["두뇌 예열 대기실", "절전 모드 휴게실"], ja: ["頭脳予熱待合室", "省電力モード休憩室"], en: ["Brain Warm-up Room", "Power-Saving Lounge"] }],
 ];
+const soleLast = (ranking) => { const l = ranking[ranking.length - 1]; return ranking.length >= 2 && l.rank > 1 ? l.id : null; }; // 모두 같은 점수면 최하위 특별 진단 안 줌 (바닥 동점은 기존 순서 기준)
 export function groupReport(players, seed = 1, lang = "ko") {
   const R = rng(seed ^ 0x51ed27);
   const order = [...players].sort((a, b) => b.total - a.total || (a.ms || 0) - (b.ms || 0));
@@ -353,13 +354,14 @@ export function groupReport(players, seed = 1, lang = "ko") {
   for (const a of AREAS) {
     let best = null;
     for (const p of players) { const v = p.areas?.[a]; if (v == null) continue; if (!best || v > best.v) best = { id: p.id, v }; }
-    if (best && best.v > 0) kings[a] = best;
+    const vs = players.map((p) => p.areas?.[a]).filter((v) => v != null);
+    if (best && best.v > 0 && !(vs.length >= 2 && vs.every((v) => v === vs[0]))) kings[a] = best;
   }
   const avgTotal = Math.round(mean(players.map((p) => p.total)));
   const avgIq = Math.round(mean(players.map((p) => p.iq)));
   const wardRow = WARD.find(([lo]) => avgTotal >= lo)[1];
   const wardIdx = pickI(R, wardRow.ko.length), lastIdx = pickI(R, LAST_RX.ko.length);
-  return { ranking, kings, avgTotal, avgIq, ward: pk(wardRow, lang)[wardIdx], wardIdx, lastRx: players.length >= 2 ? pk(LAST_RX, lang)[lastIdx] : null, lastIdx, lastId: players.length >= 2 ? ranking[ranking.length - 1].id : null };
+  return { ranking, kings, avgTotal, avgIq, ward: pk(wardRow, lang)[wardIdx], wardIdx, lastRx: players.length >= 2 ? pk(LAST_RX, lang)[lastIdx] : null, lastIdx, lastId: soleLast(ranking) };
 }
 export function localizeReport(rep, lang) {
   if (!rep) return rep;

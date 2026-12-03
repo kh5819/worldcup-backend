@@ -184,7 +184,7 @@ const emit = (s, ev, p) => new Promise((res) => s.emit(ev, p, res));
   ok(fin && fin.players.length === 8, "최종 결과 없음");
   ok(fin && fin.report.ranking.length === 8 && fin.report.ranking[0].rank === 1, "최종 순위 없음");
   ok(fin && Object.keys(fin.report.perTest).length === 5 && fin.report.ward, "검사별 순위/병동 없음");
-  ok(fin && fin.report.lastRx && fin.report.lastId, "꼴찌 특별 진단 없음");
+  { const rk = fin?.report?.ranking || [], allTie = rk.every((x) => x.total === rk[0]?.total); ok(fin && (allTie ? !fin.report.lastId : fin.report.lastRx && fin.report.lastId), allTie ? "모두 동점인데 꼴찌 특별 진단을 줌" : "꼴찌 특별 진단 없음"); }
   ok(fin && !fin.individual, "개인 진단서가 방 전체에 전송됨(개인정보)");
   ok(fin && fin.players.every((x) => x.gender == null && x.age == null && x.diff == null), "다른 참가자에게 성별·나이 노출");
   ok(fin && fin.players.every((x) => x.i18n?.ja?.title && x.i18n?.en?.title), "단체 결과 진단명 다국어 없음");

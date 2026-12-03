@@ -246,7 +246,7 @@ async function finishRoom(r) {
   clearTimeout(r.timer); if (r.phase === "over") return;
   r.phase = "over"; r.deadline = null;
   const list = roomPlayers(r).map((p) => ({ p, d: C.diagnose(p.st) })).sort((a, b) => b.p.pts - a.p.pts);
-  r.ranking = list.map(({ p, d }, i) => ({ rank: i + 1, nick: p.nick, avatar: p.avatar, pts: Math.round(p.pts), total: d.total, level: d.level, typeId: d.typeId, type: d.type.n, ic: d.type.ic }));
+  const __val = ({ p, d }) => Math.round(p.pts); r.ranking = list.map((e, i, arr) => { const { p, d } = e; return { rank: arr.findIndex((x) => __val(x) === __val(e)) + 1, nick: p.nick, avatar: p.avatar, pts: Math.round(p.pts), total: d.total, level: d.level, typeId: d.typeId, type: d.type.n, ic: d.type.ic }; });
   const groupId = `${r.code}-${r.created.toString(36)}`;
   for (const { p } of list) { const row = buildRow({ key: p.key, me: p.me, prof: { nick: p.nick, age: null, avatar: p.avatar }, prefs: {}, mode: "multi", setKey: groupId, dev: p.dev, st: p.st, isPublic: true, avatarUrl: p.avatarUrl, groupId, extra: { roomPts: Math.round(p.pts), roomRank: list.findIndex((x) => x.p === p) + 1, roomSize: list.length } }); const id = await saveRow(row); p.result = { id, result: publicRow(row, { owner: true }) }; }
   emitAll(r);

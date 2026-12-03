@@ -18,7 +18,7 @@ export function registerAbility(io, supabaseAdmin) {
     });
     // ---------- 플듀 종합 능력 프로필: 세 진단소 결과를 내 것만 모아서 ----------
     on("ability:overview", async (_p, reply) => {
-      const out = { ok: true, isGuest: !!me.isGuest, clinic: null, clinic2: null, iq: null, iq2: null, sense: null, know: null, feel: null, lingo: null, zombie: null, bungeo: null, nunchi: null, rep: null, titles: [] };
+      const out = { ok: true, isGuest: !!me.isGuest, clinic: null, clinic2: null, iq: null, iq2: null, sense: null, know: null, feel: null, lingo: null, zombie: null, bungeo: null, nunchi: null, fear: null, rep: null, titles: [] };
       if (!sb) return reply(out);
       const mp = await memberProfile(sb, me); out.member = mp;
       try { const { data } = await sb.from("clinic_results").select("id, mode, total, phys, diag, created_at").eq("owner_key", key).order("created_at", { ascending: false }).limit(50);
@@ -73,6 +73,10 @@ export function registerAbility(io, supabaseAdmin) {
         if (data?.length) { const ok = data.filter((r) => !r.flagged), best = [...(ok.length ? ok : data)].sort((x, y) => y.total - x.total)[0]; const pub = (r) => ({ id: r.id, mode: r.mode, total: r.total, level: r.level, levelName: r.levelName || null, typeId: r.type_id, type: r.type?.n || null, ic: r.type?.ic || "", at: r.created_at });
           out.nunchi = { count: data.length, latest: pub(data[0]), best: pub(best) };
           for (const r of ok) for (const t of r.titles || []) if (t?.n && !out.titles.some((x) => x.name === t.n)) out.titles.push({ name: t.n, from: "nunchi" }); } } catch (e) { console.warn("[ability] nunchi", e?.message); }
+      // 공포 진단소: 의심 기록 빼고 최고 = 담력 지수 · 칭호·엔딩은 글자 대신 아이디(화면이 번역)
+      try { const { data } = await sb.from("fr_results").select("id, mode, intensity, total, level, type_id, diag->titles, diag->ending, flagged, created_at").eq("owner_key", key).order("created_at", { ascending: false }).limit(60);
+        if (data?.length) { const ok = data.filter((r) => !r.flagged), best = [...(ok.length ? ok : data)].sort((x, y) => y.total - x.total)[0]; const pub = (r) => ({ id: r.id, mode: r.mode, intensity: r.intensity, total: r.total, level: r.level, typeId: r.type_id, ending: r.ending || null, at: r.created_at });
+          out.fear = { count: data.length, latest: pub(data[0]), best: pub(best), endings: [...new Set(data.map((r) => r.ending).filter(Boolean))] }; } } catch (e) { console.warn("[ability] fear", e?.message); }
       try { const { data } = await sb.from("ability_profiles").select("rep_kind, rep_id, rep_title").eq("owner_key", key).maybeSingle(); out.rep = data || null; } catch {}
       out.titles = out.titles.slice(0, 40);
       reply(out);
@@ -80,8 +84,8 @@ export function registerAbility(io, supabaseAdmin) {
     // 대표 진단서·대표 칭호: 내 기록만 지정 가능
     on("ability:setRep", async (p, reply) => {
       if (!sb) return reply({ ok: false, error: "NO_DB" });
-      const kind = ["clinic", "clinic2", "iq", "iq2", "sense", "know", "feel", "lingo", "zombie", "bungeo", "nunchi"].includes(p.kind) ? p.kind : null, id = kind ? String(p.id || "").slice(0, 16) : null;
-      if (kind) { const { data } = await sb.from(kind === "zombie" ? "zom_results" : kind === "bungeo" ? "bb_results" : kind === "nunchi" ? "nc_results" : `${kind}_results`).select("id").eq("id", id).eq("owner_key", key).maybeSingle(); if (!data) return reply({ ok: false, error: "NOT_MINE" }); }
+      const kind = ["clinic", "clinic2", "iq", "iq2", "sense", "know", "feel", "lingo", "zombie", "bungeo", "nunchi", "fear"].includes(p.kind) ? p.kind : null, id = kind ? String(p.id || "").slice(0, 16) : null;
+      if (kind) { const { data } = await sb.from(kind === "zombie" ? "zom_results" : kind === "bungeo" ? "bb_results" : kind === "nunchi" ? "nc_results" : kind === "fear" ? "fr_results" : `${kind}_results`).select("id").eq("id", id).eq("owner_key", key).maybeSingle(); if (!data) return reply({ ok: false, error: "NOT_MINE" }); }
       const row = { owner_key: key, user_id: me.isGuest ? null : me.id, rep_kind: kind, rep_id: id, rep_title: p.title ? String(p.title).replace(/[<>]/g, "").slice(0, 30) : null, updated_at: new Date().toISOString() };
       const { error } = await sb.from("ability_profiles").upsert(row, { onConflict: "owner_key" });
       reply(error ? { ok: false, error: "UPDATE_FAIL" } : { ok: true });

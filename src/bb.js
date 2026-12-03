@@ -158,7 +158,7 @@ async function finishRoom(r) {
   if (r.phase === "over") return;
   for (const p of r.players.values()) if (p.st && !p.st.over) p.st.over = { survived: true, month: C.MONTHS[Math.min(r.months, 12) - 1], mi: r.months - 1 };
   const list = [...r.players.values()].filter((p) => p.st).map((p) => ({ p, d: C.diagnose(p.st) })).sort((a, b) => b.d.score - a.d.score);
-  r.ranking = list.map(({ p, d }, i) => ({ rank: i + 1, nick: p.nick, avatar: p.avatar, months: d.months, survived: d.survived, cash: d.cash, profit: d.profit, typeId: d.typeId, type: d.type.n, ic: d.type.ic, cause: d.cause }));
+  const __val = ({ p, d }) => d.score; r.ranking = list.map((e, i, arr) => { const { p, d } = e; return { rank: arr.findIndex((x) => __val(x) === __val(e)) + 1, nick: p.nick, avatar: p.avatar, months: d.months, survived: d.survived, cash: d.cash, profit: d.profit, typeId: d.typeId, type: d.type.n, ic: d.type.ic, cause: d.cause }; });
   r.phase = "over"; r.deadline = null;
   const groupId = `${r.code}-${r.created.toString(36)}`;
   for (const { p } of list) {
