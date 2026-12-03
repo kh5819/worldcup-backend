@@ -10,6 +10,7 @@ import { KAKAO, MAJOR, DEAL_ITEMS, TRUST_AI, NAMES, LIE_CASES } from "./nc-data.
 import { memberProfile, sanitizeProfile, sanitizePrefs, resultId, userKey, device } from "./iq.js";
 import { tx, trStr } from "./nc-tr.js";
 
+import { liveBcStats } from "./bc-live-rank.js";
 const SESS = new Map(), SESS_TTL = 3 * 3600e3, MAX_SESS = 3, DAILY_STARTS = new Map();
 const BC = new Map(), BC_STATS_MS = 2000, BC_GRACE = 30 * 60e3, BC_MAX_MIN = 24 * 60, BC_PLAY_TTL = 6 * 60e3;
 const ROOMS = new Map(), MAX_ROOMS = 300, ROOM_TTL = 2 * 3600e3;
@@ -435,8 +436,10 @@ export function registerNunchi(io, supabaseAdmin, app, { getOptionalUser } = {})
       if (!SB) return res.json({ ok: true, minCount: 10, rows: [] });
       const { data, error } = await SB.from("nc_broadcasts").select("id, title, streamer_nick, final_stats, finalized_at").eq("status", "final").order("finalized_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const rows = (data || []).map((r) => ({ id: r.id, title: r.title || r.final_stats?.title || "", streamer: r.streamer_nick, count: r.final_stats?.count || 0, score: r.final_stats?.avgTotal, label: null, at: r.finalized_at }))
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("nc", BC, bcGet)) { if (have.has(row.id) || !(true)) continue; liveIds.add(row.id); src.push({ id: row.id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
+      const rows = src.map((r) => ({ id: r.id, title: r.title || r.final_stats?.title || "", streamer: r.streamer_nick, count: r.final_stats?.count || 0, score: r.final_stats?.avgTotal, label: null, at: r.finalized_at }))
         .filter((r) => r.count >= 10 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
+      rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
       res.json({ ok: true, minCount: 10, rows });
     } catch (e) { console.error("[nc bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });

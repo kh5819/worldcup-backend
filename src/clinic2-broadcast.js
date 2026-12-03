@@ -7,6 +7,7 @@
 // =========================
 import * as C from "./clinic2-core.js";
 
+import { liveBcStats } from "./bc-live-rank.js";
 const BC = new Map();              // id → { row, entries: Map(owner_key → entry), stats, dirty, at }
 const REST_CACHE = new Map();      // OBS 오버레이 응답 짧은 캐시 (바뀌면 바로 지움)
 const STATS_MS = 2000;             // 통계 재계산·전송 묶음 간격
@@ -313,9 +314,11 @@ export function registerClinicBroadcast(io, supabaseAdmin, app, { memberProfile 
       if (!SB) return res.json({ ok: true, mode, minCount: MIN_BATTLE, rows: [] });
       const { data, error } = await SB.from("clinic2_broadcasts").select("id, title, streamer_nick, mode, final_stats, finalized_at").eq("status", "final").eq("mode", mode).order("finalized_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const rows = (data || []).filter((r) => (r.final_stats?.count || 0) >= MIN_BATTLE && r.final_stats?.avgTotal != null)
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("clinic2", BC, getStats)) { if (have.has(row.id) || !(row.mode === mode)) continue; liveIds.add(row.id); src.push({ id: row.id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
+      const rows = src.filter((r) => (r.final_stats?.count || 0) >= MIN_BATTLE && r.final_stats?.avgTotal != null)
         .map((r) => ({ id: r.id, title: r.title, streamer: r.streamer_nick, count: r.final_stats.count, avgTotal: r.final_stats.avgTotal, avgPhys: r.final_stats.avgPhys, medianTotal: r.final_stats.medianTotal, at: r.finalized_at }))
         .sort((x, y) => y.avgTotal - x.avgTotal || (y.medianTotal ?? 0) - (x.medianTotal ?? 0)).slice(0, 50);
+      rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
       res.json({ ok: true, mode, minCount: MIN_BATTLE, rows });
     } catch (e) { console.error("[clinic2 bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });

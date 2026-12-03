@@ -8,6 +8,7 @@
 // =========================
 import * as C from "./iq-core.js?v=c4";
 
+import { liveBcStats } from "./bc-live-rank.js";
 const BC = new Map();
 const REST_CACHE = new Map();
 const STATS_MS = 2000;
@@ -306,8 +307,10 @@ export function registerIqBroadcast(io, supabaseAdmin, app, { memberProfile } = 
       const mode = req.query.mode === "full" ? "full" : "quick";
       const { data, error } = await SB.from("iq_broadcasts").select("id, title, streamer_nick, mode, final_stats, finalized_at").eq("status", "final").eq("mode", mode).order("finalized_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const rows = (data || []).filter((r) => (r.final_stats?.count || 0) >= MIN_BATTLE).map((r) => ({ id: r.id, title: r.title, streamer: r.streamer_nick, count: r.final_stats.count, avgIq: r.final_stats.avgIq, avgTotal: r.final_stats.avgTotal, at: r.finalized_at }))
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("iq", BC, getStats)) { if (have.has(row.id) || !(row.mode === mode)) continue; liveIds.add(row.id); src.push({ id: row.id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
+      const rows = src.filter((r) => (r.final_stats?.count || 0) >= MIN_BATTLE).map((r) => ({ id: r.id, title: r.title, streamer: r.streamer_nick, count: r.final_stats.count, avgIq: r.final_stats.avgIq, avgTotal: r.final_stats.avgTotal, at: r.finalized_at }))
         .sort((a, b) => b.avgTotal - a.avgTotal).slice(0, 50);
+      rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
       res.json({ ok: true, mode, minCount: MIN_BATTLE, rows });
     } catch (e) { console.error("[iq bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });

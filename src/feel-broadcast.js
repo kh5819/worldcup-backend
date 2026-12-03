@@ -11,6 +11,7 @@ import { createFlight } from "./create-flight.js";
 import * as C from "./feel-core.js";
 import { setFeelHooks } from "./feel.js";
 
+import { liveBcStats } from "./bc-live-rank.js";
 const BC = new Map(), REST_CACHE = new Map();
 const STATS_MS = 2000, GRACE_MS = 25 * 60 * 1000, MAX_DEADLINE_MIN = 24 * 60, MIN_BATTLE = 10;
 const GUEST_MAX_OPEN = 1, MEMBER_MAX_OPEN = 3, GUEST_IP_WIN = 10 * 60 * 1000, PLAY_TTL = 5 * 60 * 1000;
@@ -210,7 +211,9 @@ export function registerFeelBroadcast(io, supabaseAdmin, app, { memberProfile } 
       const diff = C.okDiff(req.query.diff);
       const { data, error } = await SB.from("feel_broadcasts").select("id, title, streamer_nick, diff, final_stats, finalized_at").eq("status", "final").eq("diff", diff).order("finalized_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const rows = (data || []).filter((r) => (r.final_stats?.count || 0) >= MIN_BATTLE).map((r) => ({ id: r.id, title: r.title, streamer: r.streamer_nick, count: r.final_stats.count, avgTotal: r.final_stats.avgTotal, avgTier: r.final_stats.avgTier, at: r.finalized_at })).sort((a, b) => b.avgTotal - a.avgTotal).slice(0, 50);
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("feel", BC, getStats)) { if (have.has(row.id) || !(row.diff === diff)) continue; liveIds.add(row.id); src.push({ id: row.id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
+      const rows = src.filter((r) => (r.final_stats?.count || 0) >= MIN_BATTLE).map((r) => ({ id: r.id, title: r.title, streamer: r.streamer_nick, count: r.final_stats.count, avgTotal: r.final_stats.avgTotal, avgTier: r.final_stats.avgTier, at: r.finalized_at })).sort((a, b) => b.avgTotal - a.avgTotal).slice(0, 50);
+      rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
       res.json({ ok: true, diff, minCount: MIN_BATTLE, rows });
     } catch (e) { console.error("[feel bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
