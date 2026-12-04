@@ -90,6 +90,7 @@ import { registerSlot } from "./slot.js"; // DUO 증강 슬롯 타워 (2026-11-2
 import { registerAppleLand } from "./appleland.js"; // 사과 땅따먹기 (2026-11-29)
 import { registerWordChain } from "./wd.js"; // 플듀 끝말잇기 (2026-11-21)
 import { registerChatMon } from "./chatmon.js"; // 채팅 몬스터 습격 (2026-12-04, 스트리머 타자 디펜스)
+import { registerChatMonBattle } from "./chatmon-battle.js"; // 채팅 몬스터 습격 친구 대결 2~50명 (2026-12-05, cmb:*)
 import { setStreamLogger } from "./stream-log.js"; // 게임 스트리머 모드 켜면 admin 기록 (2026-11-22)
 import { registerTerritory } from "./territory.js"; // DUO TERRITORY 증강 땅따먹기 (2026-11-16)
 import { registerBomb } from "./bomb.js"; // DUO BOMB ARENA (2026-11-16)
@@ -11225,6 +11226,7 @@ registerAppleLand(io, supabaseAdmin); // 사과 땅따먹기 (2026-11-29, 혼자
 setStreamLogger((o) => _logStreamerChat(o)); // 게임 스트리머 모드: 방장이 켜는 순간 admin 「📺 스트리머」에 기록 (platform "game")
 registerWordChain(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat({ ...o, contentMode: "wordchain" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 플듀 끝말잇기 (혼자+AI·2~8인·시청자 채팅 자리, 채팅 연결 키 "dw_wd_코드")
 registerChatMon(io, { supabase: supabaseAdmin, whoAmI: _cmWhoAmI, linkChat: (o) => _dwLinkChat({ ...o, contentMode: "chatmon" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 채팅 몬스터 습격 (시청자 !단어 → 몬스터, 연결 키 "dw_cm_소켓")
+registerChatMonBattle(io, supabaseAdmin); // 채팅 몬스터 습격 친구 대결 (방 코드, 공격 몬스터 주고받기, 랭킹 없음)
 registerTerritory(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat(o), unlinkChat: (k) => _dwUnlinkChat(k) }); // DUO TERRITORY (스트리머 후원: 대전쟁과 같은 연결 함수, 키 "dw_tr_코드")
 registerBomb(io, supabaseAdmin); // DUO BOMB ARENA
 

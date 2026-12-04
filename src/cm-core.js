@@ -4,25 +4,25 @@
 // · 처음엔 동시 몬스터 수가 잠겨 있다가 웨이브(30초)마다 풀림 + 속도·나오는 양 증가
 // · 웨이브 끝나면 스트리머가 증강 3개 중 1개 고름
 // =========================
-export const CFG = { W: 1280, H: 720, castleX: 170, spawnX: 1340, waveSec: 30, baseCap: 3, capStep: 2, capMax: 30, queueMax: 120, laneGap: 215, maxLen: 8 };
+export const CFG = { W: 1280, H: 720, castleX: 170, spawnX: 1340, waveSec: 22, baseCap: 4, capStep: 2, capMax: 34, queueMax: 120, laneGap: 215, maxLen: 8 };
 export const LANGS = ["ko", "ja", "en"];
 export const MAX_LEN = { ko: 8, ja: 8, en: 10 };
 // 줄: 하늘 3줄(날아다니는 몬스터) + 땅 4줄 — 같은 줄은 앞 몬스터를 추월하지 않음(말풍선 겹침 방지)
 export const LANES = [{ y: 218, fly: true }, { y: 291, fly: true }, { y: 364, fly: true }, { y: 450, fly: false }, { y: 525, fly: false }, { y: 600, fly: false }, { y: 675, fly: false }];
 export const BOSS_LANE = LANES.length - 1; // 보스는 맨 아래 땅 줄 (말풍선을 앞쪽 옆에 달아 다른 줄과 안 겹침)
-// 글자 수 단계 (웨이브 30초 기준: 0~2분 2~3글자 · 2~4분 3~4글자 · 4~6분 5~6글자 · 6분부터 5~8글자)
+// 글자 수 단계 (12-05: 웨이브 22초 × 3 = 약 1분마다 한 단계: 2~3 → 3~4 → 5~6 → 5~8글자)
 // 단어 언어별 (영어는 글자가 짧아 더 길게)
 export const LEN_STEPS = {
-  ko: [{ from: 1, min: 2, max: 3 }, { from: 5, min: 3, max: 4 }, { from: 9, min: 5, max: 6 }, { from: 13, min: 5, max: 8 }],
-  ja: [{ from: 1, min: 2, max: 3 }, { from: 5, min: 3, max: 4 }, { from: 9, min: 4, max: 6 }, { from: 13, min: 5, max: 8 }],
-  en: [{ from: 1, min: 3, max: 4 }, { from: 5, min: 4, max: 5 }, { from: 9, min: 6, max: 7 }, { from: 13, min: 6, max: 10 }],
+  ko: [{ from: 1, min: 2, max: 3 }, { from: 4, min: 3, max: 4 }, { from: 7, min: 5, max: 6 }, { from: 10, min: 5, max: 8 }],
+  ja: [{ from: 1, min: 2, max: 3 }, { from: 4, min: 3, max: 4 }, { from: 7, min: 4, max: 6 }, { from: 10, min: 5, max: 8 }],
+  en: [{ from: 1, min: 3, max: 4 }, { from: 4, min: 4, max: 5 }, { from: 7, min: 6, max: 7 }, { from: 10, min: 6, max: 10 }],
 };
 export const lenRange = (w, lang = "ko") => { const st = LEN_STEPS[lang] || LEN_STEPS.ko; let r = st[0]; for (const s of st) if (w >= s.from) r = s; return r; };
 
 export const waveCap = (w) => Math.min(CFG.capMax, CFG.baseCap + CFG.capStep * (w - 1));
-export const waveSpeed = (w) => 40 * (1 + 0.13 * (w - 1));              // 픽셀/초 (화면 폭 1280 기준)
-export const spawnGap = (w) => Math.max(0.22, 1.1 - 0.08 * (w - 1));     // 줄 선 채팅이 나오는 간격
-export const botGap = (w) => Math.max(0.4, 2.6 - 0.2 * (w - 1));        // 채팅이 없을 때 봇 몬스터 간격
+export const waveSpeed = (w) => 50 * (1 + 0.15 * (w - 1));              // 픽셀/초 (화면 폭 1280 기준, 12-05 더 어렵게)
+export const spawnGap = (w) => Math.max(0.2, 0.9 - 0.07 * (w - 1));      // 줄 선 채팅이 나오는 간격
+export const botGap = (w) => Math.max(0.35, 2.0 - 0.17 * (w - 1));      // 채팅이 없을 때 봇 몬스터 간격
 export const isBossWave = (w) => w % 5 === 0;
 
 const BOT_KO = ("사과 바나나 포도 딸기 수박 참외 복숭아 귤 레몬 망고 키위 자두 감자 고구마 당근 오이 호박 양파 마늘 버섯 " +
@@ -124,20 +124,23 @@ const AUG = Object.fromEntries(AUGS.map(a => [a.id, a]));
 // 증강을 전부 다 찍어 고를 게 없을 때만 나오는 카드 (멈춤 방지)
 AUG.bonus = { id: "bonus", icon: "💰", name: "보너스 점수", desc: "점수 +1,000 (모든 증강을 다 모았어요!)", max: 9999 };
 
-const DIFF = { easy: 15, normal: 10, hard: 6 };
+const DIFF = { easy: 12, normal: 8, hard: 5 };
+export const MODES = ["solo", "streamer", "battle"]; // battle = 친구 대결 (2~50명, 서버는 공격만 이어 줌·랭킹 없음)
+export const ATK = { extra: 4, gap: 0.45, qMax: 40, spd: 1.15 }; // 공격 몬스터: 동시 수 +4칸까지, 더 빠름
 
 export class ChatMonGame {
   constructor(opts = {}) {
-    this.seed = (opts.seed >>> 0) || 1; this.rng = seededRng(this.seed); this.mode = opts.mode === "streamer" ? "streamer" : "solo";
+    this.seed = (opts.seed >>> 0) || 1; this.rng = seededRng(this.seed); this.mode = MODES.includes(opts.mode) ? opts.mode : "solo";
     this.frame = 0; this.log = []; this.logFull = false;
     this.lang = LANGS.includes(opts.lang) ? opts.lang : "ko"; this.bank = BOTS[this.lang];
-    this.allowLatin = this.lang === "ko" && !!opts.allowLatin; this.bots = this.mode === "solo" ? true : opts.bots !== false; this.banned = (opts.banned || []).map(String).filter(Boolean).slice(0, 200);
+    this.allowLatin = this.lang === "ko" && !!opts.allowLatin; this.bots = this.mode !== "streamer" ? true : opts.bots !== false; this.banned = (opts.banned || []).map(String).filter(Boolean).slice(0, 200);
     this.maxHp = DIFF[opts.diff] || DIFF.normal; this.hp = this.maxHp; this.diff = DIFF[opts.diff] ? opts.diff : "normal";
     this.phase = "play"; this.wave = 1; this.t = 0; this.time = 0;
     this.mons = []; this.queue = []; this.nextId = 1; this.spawnT = 0; this.botT = 1.2; this.towerT = 0;
     this.score = 0; this.combo = 0; this.bestCombo = 0; this.kills = 0; this.miss = 0; this.chars = 0; this.leaks = 0;
     this.augs = {}; this.offer = null; this.shieldLeft = 0; this.keepLeft = 0; this.bellUsed = false; this.bossDone = false;
     this.viewers = new Map(); // id → { nick, spawned, caught, hits }
+    this.atkQ = []; this.atkT = 0; this.sent = 0; this.got = 0; // 친구 대결: 받은 공격 줄 · 보낸/받은 수
     this.events = [];
   }
   lv(id) { return this.augs[id] || 0; }
@@ -162,6 +165,17 @@ export class ChatMonGame {
     }
     this.queue.push({ vid: id, nick: String(nick || "시청자").slice(0, 14), word: w, bot });
     if (!bot) { const v = this.viewers.get(id) || { nick, spawned: 0, caught: 0, hits: 0 }; v.nick = String(nick || v.nick).slice(0, 14); this.viewers.set(id, v); if (this.viewers.size > 3000) this.viewers.delete(this.viewers.keys().next().value); }
+    return "ok";
+  }
+  /** 친구 대결: 다른 사람이 보낸 공격 몬스터 줄 세움 (글자 수가 안 맞으면 같은 길이 봇 단어로 바꿈) */
+  addAttack({ nick, word }) {
+    if (this.phase === "over" || this.mode !== "battle") return "over";
+    nick = String(nick || "").slice(0, 14); word = String(word || "").slice(0, 20);
+    this.rec(["a", this.frame, nick, word]);
+    const lr = this.lenR(); let w = cleanWord(word, false, this.lang);
+    if (!w || w.length < lr.min || w.length > lr.max) { const list = this.bank.filter(x => x.length >= lr.min && x.length <= lr.max), from = list.length ? list : this.bank; w = from[hashStr(word + ":" + this.frame) % from.length]; }
+    if (this.atkQ.length >= ATK.qMax) this.atkQ.shift();
+    this.atkQ.push({ vid: "atk:" + nick, nick: nick || "?", word: w, bot: false, atk: true }); this.got++;
     return "ok";
   }
   botEntry() {
@@ -214,6 +228,7 @@ export class ChatMonGame {
       this.spawnT -= dt;
       const room = this.live().filter(m => !m.boss).length < this.cap();
       if (room && this.spawnT <= 0 && this.queue.length) { const q = this.takeQueued(); if (q) { if (this.spawn(q)) this.spawnT = spawnGap(this.wave); else this.queue.unshift(q); } }
+      if (this.atkQ.length) { this.atkT -= dt; if (this.atkT <= 0 && this.live().filter(m => !m.boss).length < this.cap() + ATK.extra) { const q = this.atkQ.shift(); const m = this.spawn(q); if (m) { m.atk = true; m.spd *= ATK.spd; this.atkT = ATK.gap; } else { this.atkQ.unshift(q); this.atkT = 0.2; } } }
       if (this.bots) { this.botT -= dt; if (this.botT <= 0) { this.botT = botGap(this.wave); if (room && !this.queue.length) this.spawn(this.botEntry()); } }
     }
     // 자동 포탑
@@ -248,7 +263,7 @@ export class ChatMonGame {
   kill(m, by = "type") {
     if (m.dead) return 0;
     if (m.boss && m.hp > 1 && by !== "bell") { // 보스는 여러 번: 맞을 때마다 단어가 바뀜
-      m.hp--; const nx = this.botEntry(); m.word = nx.word; // 시청자 줄은 건드리지 않음 m.push = 6; this.emit({ type: "bossHit", m, from: nx });
+      m.hp--; const nx = this.botEntry(); m.word = nx.word; /* 시청자 줄은 건드리지 않음 */ m.push = 6; this.emit({ type: "bossHit", m, from: nx });
       return 0;
     }
     m.dead = true; m.deadAt = this.time; m.by = by;
@@ -258,6 +273,7 @@ export class ChatMonGame {
     if (this.lv("knock")) for (const o of this.mons) if (!o.dead && o !== m && Math.abs(o.x - m.x) < 220 && Math.abs(o.y - m.y) < 160) o.push = Math.max(o.push || 0, 12 * this.lv("knock"));
     const vg = [0, 15, 10][this.lv("vamp")]; if (vg && this.kills % vg === 0 && this.hp < this.maxHp) { this.hp++; this.emit({ type: "heal" }); }
     this.emit({ type: "kill", m, pts, by });
+    if (this.mode === "battle" && (by === "type" || by === "echo")) { const n = m.boss ? 3 : 1; this.sent += n; this.emit({ type: "send", word: m.word, n, m }); }
     if (by === "type" || by === "echo") {
       const ch = [0, 0.25, 0.45][this.lv("chain")]; if (ch && this.rng() < ch) { const o = this.live().filter(x => !x.boss).sort((a, b) => a.x - b.x)[0]; if (o) { this.emit({ type: "zap", from: m, to: o }); this.kill(o, "chain"); } }
     }
@@ -281,6 +297,7 @@ export class ChatMonGame {
     const targets = this.lv("echo") ? hits : [hits[0]];
     this.combo++; this.bestCombo = Math.max(this.bestCombo, this.combo); this.chars += t.length;
     let pts = 0; targets.forEach((m, i) => { pts += this.kill(m, i ? "echo" : "type"); });
+    if (this.mode === "battle" && this.combo % 10 === 0) { this.sent += 2; this.emit({ type: "send", word: "", n: 2, combo: this.combo }); } // 콤보 10마다 공격 2개 더
     const bk = [0, 10, 7][this.lv("bomb")]; if (bk && this.combo % bk === 0) { const near = this.live().filter(x => !x.boss).sort((a, b) => a.x - b.x).slice(0, 3); this.emit({ type: "bomb", list: near.map(x => x.id) }); near.forEach(x => this.kill(x, "bomb")); }
     return { ok: true, n: targets.length, pts };
   }
@@ -319,7 +336,7 @@ export class ChatMonGame {
 /** 서버 확인용: 같은 씨앗·설정·입력 기록으로 판을 다시 돌림 → 최종 게임 (기록이 이상하면 null) */
 export function replay({ seed, opts = {}, log = [], endFrame = Infinity, maxFrames = 60 * 60 * 90 }) {
   const g = new ChatMonGame({ ...opts, seed }); g.start(); let i = 0; maxFrames = Math.min(maxFrames, endFrame);
-  const apply = (e) => { if (e[0] === "s") g.submit(e[2]); else if (e[0] === "p") g.pick(e[2]); else if (e[0] === "c") g.addChat({ id: e[2], nick: e[3], word: e[4] }); };
+  const apply = (e) => { if (e[0] === "s") g.submit(e[2]); else if (e[0] === "p") g.pick(e[2]); else if (e[0] === "c") g.addChat({ id: e[2], nick: e[3], word: e[4] }); else if (e[0] === "a") g.addAttack({ nick: e[2], word: e[3] }); };
   while (g.phase !== "over" && g.frame <= maxFrames) {
     while (i < log.length && log[i][1] === g.frame) { apply(log[i]); i++; }
     if (i < log.length && log[i][1] < g.frame) return null; // 순서가 어긋난 기록
