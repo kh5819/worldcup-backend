@@ -89,6 +89,7 @@ import { registerGun } from "./gun.js"; // GUN ARENA 플랫폼 슈팅 2~8인 (20
 import { registerSlot } from "./slot.js"; // DUO 증강 슬롯 타워 (2026-11-21)
 import { registerAppleLand } from "./appleland.js"; // 사과 땅따먹기 (2026-11-29)
 import { registerWordChain } from "./wd.js"; // 플듀 끝말잇기 (2026-11-21)
+import { registerChatMon } from "./chatmon.js"; // 채팅 몬스터 습격 (2026-12-04, 스트리머 타자 디펜스)
 import { setStreamLogger } from "./stream-log.js"; // 게임 스트리머 모드 켜면 admin 기록 (2026-11-22)
 import { registerTerritory } from "./territory.js"; // DUO TERRITORY 증강 땅따먹기 (2026-11-16)
 import { registerBomb } from "./bomb.js"; // DUO BOMB ARENA (2026-11-16)
@@ -11223,6 +11224,7 @@ registerSlot(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat({ ...o, contentMo
 registerAppleLand(io, supabaseAdmin); // 사과 땅따먹기 (2026-11-29, 혼자 AI·2~8인·관전·재접속, 판정은 서버)
 setStreamLogger((o) => _logStreamerChat(o)); // 게임 스트리머 모드: 방장이 켜는 순간 admin 「📺 스트리머」에 기록 (platform "game")
 registerWordChain(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat({ ...o, contentMode: "wordchain" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 플듀 끝말잇기 (혼자+AI·2~8인·시청자 채팅 자리, 채팅 연결 키 "dw_wd_코드")
+registerChatMon(io, { supabase: supabaseAdmin, whoAmI: _cmWhoAmI, linkChat: (o) => _dwLinkChat({ ...o, contentMode: "chatmon" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 채팅 몬스터 습격 (시청자 !단어 → 몬스터, 연결 키 "dw_cm_소켓")
 registerTerritory(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat(o), unlinkChat: (k) => _dwUnlinkChat(k) }); // DUO TERRITORY (스트리머 후원: 대전쟁과 같은 연결 함수, 키 "dw_tr_코드")
 registerBomb(io, supabaseAdmin); // DUO BOMB ARENA
 
@@ -14875,7 +14877,20 @@ const chatBridges = new Map();
 
 // 스트리머 채팅연동 사용 로그 (운영자 admin 탭에서 확인) — 실패해도 게임 흐름엔 영향 없음
 // 콘텐츠(DB) 없이 쓰는 스트리머 모드(예: 그려봐)는 종류만 프론트가 알려 줌 — 허용 목록만 저장
-const STREAMER_LOG_MODES = { zero: "격리구역: 제로 스트리머 모드", rift: "운명의 균열 스트리머 모드", duowars: "플듀 운빨 대전쟁 스트리머 모드", sky: "증강 공중전 스트리머 모드", slot: "증강 슬롯 타워 스트리머 모드", wordchain: "플듀 끝말잇기 스트리머 모드", territory: "증강 땅따먹기 스트리머 모드", flick: "증강 알까기 스트리머 모드", ttfe: "증강 2048 스트리머 모드", jelly: "증강 젤리 매치 스트리머 모드", brick: "증강 벽돌깨기 스트리머 모드", baseball: "플듀 베이스볼 스트리머 모드", survival: "증강 서바이벌 아레나 스트리머 모드", fish: "증강 물고기 키우기 스트리머 모드", draw: "그려봐 스트리머 모드", omok: "오목 스트리머 모드", lifebc: "인생 방송국 스트리머 모드", lifebc_don: "인생 방송국 후원 방송 모드", mafia: "플듀 마피아 스트리머 모드", ptest: "심리테스트 시청자 참여", bingo: "빙고 시청자 참여", raising: "플듀 키우기 스트리머 모드" };
+// 채팅 몬스터 습격 스트리머 랭킹: 화면이 보낸 채널 번호·이름 대신, 토큰으로 플랫폼에 직접 물어본 "내 채널"만 씀 (다른 스트리머 이름 사칭 막기)
+async function _cmWhoAmI(platform, accessToken) {
+  try {
+    const url = platform === "chzzk" ? "https://openapi.chzzk.naver.com/open/v1/users/me" : platform === "cime" ? `${CIME_API_BASE}/open/v1/users/me` : null;
+    if (!url || !accessToken) return null;
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}`, "Client-Id": platform === "chzzk" ? CHZZK_CLIENT_ID : CIME_CLIENT_ID }, signal: ctl.signal }).finally(() => clearTimeout(tm));
+    if (!r.ok) return null;
+    const j = await r.json(); let c = j?.content || j?.data || j; if (Array.isArray(c)) c = c[0] || {};
+    const channelId = c?.channelId || c?.channel_id || null; if (!channelId) return null;
+    return { channelId: String(channelId).slice(0, 100), nickname: String(c.channelName || c.nickname || "").slice(0, 30) || null };
+  } catch { return null; }
+}
+const STREAMER_LOG_MODES = { chatmon: "채팅 몬스터 습격 스트리머 모드", zero: "격리구역: 제로 스트리머 모드", rift: "운명의 균열 스트리머 모드", duowars: "플듀 운빨 대전쟁 스트리머 모드", sky: "증강 공중전 스트리머 모드", slot: "증강 슬롯 타워 스트리머 모드", wordchain: "플듀 끝말잇기 스트리머 모드", territory: "증강 땅따먹기 스트리머 모드", flick: "증강 알까기 스트리머 모드", ttfe: "증강 2048 스트리머 모드", jelly: "증강 젤리 매치 스트리머 모드", brick: "증강 벽돌깨기 스트리머 모드", baseball: "플듀 베이스볼 스트리머 모드", survival: "증강 서바이벌 아레나 스트리머 모드", fish: "증강 물고기 키우기 스트리머 모드", draw: "그려봐 스트리머 모드", omok: "오목 스트리머 모드", lifebc: "인생 방송국 스트리머 모드", lifebc_don: "인생 방송국 후원 방송 모드", mafia: "플듀 마피아 스트리머 모드", ptest: "심리테스트 시청자 참여", bingo: "빙고 시청자 참여", raising: "플듀 키우기 스트리머 모드" };
 async function _logStreamerChat({ platform, channelId, nickname, contentId, roomCode, hostUserId, hostNick, contentMode }) {
   try {
     if (!platform || !channelId) return; // 식별자 없으면 기록 안 함
@@ -14942,7 +14957,7 @@ async function _dwLinkChat({ platform, key, accessToken, channelId, nickname, ho
     try { await bridge.connect(); }
     catch (e) { bridge.dwHooks = null; try { bridge.disconnect(); } catch (_) {} chatBridges.delete(key); return { ok: false, error: e.message }; }
     _logStreamerChat({ platform: "soop", channelId: m[1], nickname: bridge.bjNick, roomCode, hostUserId, hostNick: nickname, contentMode });
-    return { ok: true, subscribed: true, donationSubscribed: true, donationError: null, nickname: bridge.bjNick || m[1] };
+    return { ok: true, subscribed: true, donationSubscribed: true, donationError: null, nickname: bridge.bjNick || m[1], channelId: m[1] };
   }
   if (platform === "chzzk") {
     if (!CHZZK_CLIENT_ID) return { ok: false, error: "치지직 서버 설정 없음" };
@@ -14958,7 +14973,7 @@ async function _dwLinkChat({ platform, key, accessToken, channelId, nickname, ho
   try { await bridge.connect(); }
   catch (e) { chatBridges.delete(key); return { ok: false, error: e.message }; }
   _logStreamerChat({ platform, channelId: bridge.channelId || channelId, nickname, roomCode, hostUserId, hostNick: nickname, contentMode });
-  return { ok: true, subscribed: !!bridge.subscribed, donationSubscribed: !!bridge.donationSubscribed, donationError: bridge.donationError || null, nickname };
+  return { ok: true, subscribed: !!bridge.subscribed, donationSubscribed: !!bridge.donationSubscribed, donationError: bridge.donationError || null, nickname, channelId: bridge.channelId || channelId || null };
 }
 function _dwUnlinkChat(key) {
   const b = chatBridges.get(key);
