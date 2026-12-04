@@ -8,6 +8,7 @@
 import * as C from "./clinic-core.js";
 
 import { liveBcStats } from "./bc-live-rank.js";
+import { attachStreamerScores } from "./bc-streamer-score.js";
 const BC = new Map();              // id → { row, entries: Map(owner_key → entry), stats, dirty, at }
 const REST_CACHE = new Map();      // OBS 오버레이 응답 짧은 캐시 (바뀌면 바로 지움)
 const STATS_MS = 2000;             // 통계 재계산·전송 묶음 간격
@@ -312,13 +313,14 @@ export function registerClinicBroadcast(io, supabaseAdmin, app, { memberProfile 
     try {
       const mode = req.query.mode === "full" ? "full" : "quick";
       if (!SB) return res.json({ ok: true, mode, minCount: MIN_BATTLE, rows: [] });
-      const { data, error } = await SB.from("clinic_broadcasts").select("id, title, streamer_nick, mode, final_stats, finalized_at").eq("status", "final").eq("mode", mode).order("finalized_at", { ascending: false }).limit(300);
+      const { data, error } = await SB.from("clinic_broadcasts").select("id, title, streamer_nick, mode, final_stats, finalized_at, owner_key, user_id").eq("status", "final").eq("mode", mode).order("finalized_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("clinic", BC, getStats)) { if (have.has(row.id) || !(row.mode === mode)) continue; liveIds.add(row.id); src.push({ id: row.id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("clinic", BC, getStats)) { if (have.has(row.id) || !(row.mode === mode)) continue; liveIds.add(row.id); src.push({ id: row.id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, owner_key: row.owner_key, user_id: row.user_id, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
       const rows = src.filter((r) => (r.final_stats?.count || 0) >= MIN_BATTLE && r.final_stats?.avgTotal != null)
-        .map((r) => ({ id: r.id, title: r.title, streamer: r.streamer_nick, count: r.final_stats.count, avgTotal: r.final_stats.avgTotal, avgPhys: r.final_stats.avgPhys, medianTotal: r.final_stats.medianTotal, at: r.finalized_at }))
+        .map((r) => ({ id: r.id, _owner: r.owner_key, _uid: r.user_id, _mode: r.mode, title: r.title, streamer: r.streamer_nick, count: r.final_stats.count, avgTotal: r.final_stats.avgTotal, avgPhys: r.final_stats.avgPhys, medianTotal: r.final_stats.medianTotal, at: r.finalized_at }))
         .sort((x, y) => y.avgTotal - x.avgTotal || (y.medianTotal ?? 0) - (x.medianTotal ?? 0)).slice(0, 50);
       rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
+      await attachStreamerScores(SB, { key: "clinic", bcTable: "clinic_broadcasts", entTable: "clinic_bc_entries", resTable: "clinic_results", fields: ["total", "phys"] }, rows);
       res.json({ ok: true, mode, minCount: MIN_BATTLE, rows });
     } catch (e) { console.error("[clinic bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
