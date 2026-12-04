@@ -6,6 +6,7 @@
 //   만들 때 admin 「📺 스트리머」 기록(platform "zombie")
 // DB: zom_results · zom_broadcasts · zom_bc_entries · zom_bc_predictions (sql/zom_tables_20261120.sql, RLS 켬·정책 0 = 서버 전용)
 // =========================
+import { attachStreamerScores } from "./bc-streamer-score.js";
 import * as C from "./zom-core.js";
 import { memberProfile, sanitizeProfile, sanitizePrefs, resultId, userKey, device } from "./iq.js";
 import { tx, trStr } from "./zom-tr.js";
@@ -369,12 +370,13 @@ export function registerZombie(io, supabaseAdmin, app, { getOptionalUser } = {})
   app.get("/zom/bc-ranking", async (req, res) => {
     try {
       if (!SB) return res.json({ ok: true, minCount: 10, rows: [] });
-      const { data, error } = await SB.from("zom_broadcasts").select("id, title, streamer_nick, final_stats, finalized_at").eq("status", "final").order("finalized_at", { ascending: false }).limit(300);
+      const { data, error } = await SB.from("zom_broadcasts").select("id, owner_key, user_id, title, streamer_nick, final_stats, finalized_at").eq("status", "final").order("finalized_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("zom", BC, bcGet)) { if (have.has(row.id) || !(true)) continue; liveIds.add(row.id); src.push({ id: row.id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
-      const rows = src.map((r) => ({ id: r.id, title: r.title || r.final_stats?.title || "", streamer: r.streamer_nick, count: r.final_stats?.count || 0, score: r.final_stats?.avgDays, label: r.final_stats?.rescued != null ? String(r.final_stats.rescued) : null, at: r.finalized_at }))
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("zom", BC, bcGet)) { if (have.has(row.id) || !(true)) continue; liveIds.add(row.id); src.push({ id: row.id, owner_key: row.owner_key, user_id: row.user_id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
+      const rows = src.map((r) => ({ id: r.id, _owner: r.owner_key, _uid: r.user_id, title: r.title || r.final_stats?.title || "", streamer: r.streamer_nick, count: r.final_stats?.count || 0, score: r.final_stats?.avgDays, label: r.final_stats?.rescued != null ? String(r.final_stats.rescued) : null, at: r.finalized_at }))
         .filter((r) => r.count >= 10 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
       rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
+      await attachStreamerScores(SB, { key: "zom", entTable: "zom_bc_entries", resTable: "zom_results", fields: ["days", "rescued"], same: () => true }, rows);
       res.json({ ok: true, minCount: 10, rows });
     } catch (e) { console.error("[zom bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });

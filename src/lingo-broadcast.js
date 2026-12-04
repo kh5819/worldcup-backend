@@ -6,6 +6,7 @@
 // 대규모: 답은 메모리에서 바로 세고(문항당 1회), 화면 갱신은 0.5초에 한 번으로 묶어서 보냄
 // DB: lingo_broadcasts(방송 제목·최종 요약만) + admin 스트리머 탭(streamer_chat_log platform "lingo", content_mode "bc")
 // =========================
+import { attachStreamerScores } from "./bc-streamer-score.js";
 import { createFlight } from "./create-flight.js";
 import * as C from "./lingo-core.js";
 import { STORE, poolOf, serve, revealOf, judgeServed } from "./lingo.js";
@@ -186,12 +187,13 @@ export function registerLingoBroadcast(io, supabaseAdmin, app) {
   app.get("/lingo/bc-ranking", async (req, res) => {
     try {
       if (!sb) return res.json({ ok: true, minCount: 3, rows: [] });
-      const { data, error } = await sb.from("lingo_broadcasts").select("id, title, streamer_nick, summary, finished_at").eq("status", "final").order("finished_at", { ascending: false }).limit(300);
+      const { data, error } = await sb.from("lingo_broadcasts").select("id, owner_key, user_id, lang, diff, title, streamer_nick, summary, finished_at").eq("status", "final").order("finished_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const b of BC.values()) { if (!b || b.phase === "final" || have.has(b.id) || !b.board || (b.board.players || 0) < 10) continue; liveIds.add(b.id); src.push({ id: b.id, title: b.title, streamer_nick: b.nick, summary: { players: b.board.players, avg: b.board.avg, lang: b.lang, diff: b.diff }, finished_at: null }); } }
-      const rows = src.map((r) => ({ id: r.id, title: r.title || r.summary?.title || "", streamer: r.streamer_nick, count: Number(r.summary?.players) || 0, score: Number(r.summary?.avg), label: [r.summary?.lang, r.summary?.diff].filter(Boolean).join(' · ') || null, at: r.finished_at }))
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const b of BC.values()) { if (!b || b.phase === "final" || have.has(b.id) || !b.board || (b.board.players || 0) < 10) continue; liveIds.add(b.id); src.push({ id: b.id, owner_key: b.hostKey, lang: b.lang, diff: b.diff, title: b.title, streamer_nick: b.nick, summary: { players: b.board.players, avg: b.board.avg, lang: b.lang, diff: b.diff }, finished_at: null }); } }
+      const rows = src.map((r) => ({ id: r.id, _owner: r.owner_key, _uid: r.user_id, _mode: { lang: r.lang || r.summary?.lang, diff: r.diff || r.summary?.diff }, title: r.title || r.summary?.title || "", streamer: r.streamer_nick, count: Number(r.summary?.players) || 0, score: Number(r.summary?.avg), label: [r.summary?.lang, r.summary?.diff].filter(Boolean).join(' · ') || null, at: r.finished_at }))
         .filter((r) => r.count >= 10 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
       rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
+      await attachStreamerScores(sb, { key: "lingo", resTable: "lingo_results", fields: ["total", "grade"], resCols: "lang, diff", same: (x, r) => (x.mode === "full" || x.mode === "mix") && x.lang === r._mode?.lang && x.diff === r._mode?.diff }, rows);
       res.json({ ok: true, minCount: 10, rows });
     } catch (e) { console.error("[lingo bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });

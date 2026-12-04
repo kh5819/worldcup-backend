@@ -5,6 +5,7 @@
 // 방송 진단소를 만들면 admin 「📺 스트리머」 기록(platform "nunchi")
 // DB: nc_results · nc_broadcasts · nc_bc_entries · nc_bc_predictions · nc_crowd (sql/nc_tables_20261120.sql)
 // =========================
+import { attachStreamerScores } from "./bc-streamer-score.js";
 import * as C from "./nc-core.js";
 import { KAKAO, MAJOR, DEAL_ITEMS, TRUST_AI, NAMES, LIE_CASES } from "./nc-data.js";
 import { memberProfile, sanitizeProfile, sanitizePrefs, resultId, userKey, device } from "./iq.js";
@@ -434,12 +435,13 @@ export function registerNunchi(io, supabaseAdmin, app, { getOptionalUser } = {})
   app.get("/nc/bc-ranking", async (req, res) => {
     try {
       if (!SB) return res.json({ ok: true, minCount: 10, rows: [] });
-      const { data, error } = await SB.from("nc_broadcasts").select("id, title, streamer_nick, final_stats, finalized_at").eq("status", "final").order("finalized_at", { ascending: false }).limit(300);
+      const { data, error } = await SB.from("nc_broadcasts").select("id, owner_key, user_id, title, streamer_nick, final_stats, finalized_at").eq("status", "final").order("finalized_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("nc", BC, bcGet)) { if (have.has(row.id) || !(true)) continue; liveIds.add(row.id); src.push({ id: row.id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
-      const rows = src.map((r) => ({ id: r.id, title: r.title || r.final_stats?.title || "", streamer: r.streamer_nick, count: r.final_stats?.count || 0, score: r.final_stats?.avgTotal, label: null, at: r.finalized_at }))
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("nc", BC, bcGet)) { if (have.has(row.id) || !(true)) continue; liveIds.add(row.id); src.push({ id: row.id, owner_key: row.owner_key, user_id: row.user_id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
+      const rows = src.map((r) => ({ id: r.id, _owner: r.owner_key, _uid: r.user_id, title: r.title || r.final_stats?.title || "", streamer: r.streamer_nick, count: r.final_stats?.count || 0, score: r.final_stats?.avgTotal, label: null, at: r.finalized_at }))
         .filter((r) => r.count >= 10 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
       rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
+      await attachStreamerScores(SB, { key: "nc", entTable: "nc_bc_entries", resTable: "nc_results", fields: ["total", "level"], same: () => true }, rows);
       res.json({ ok: true, minCount: 10, rows });
     } catch (e) { console.error("[nc bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });

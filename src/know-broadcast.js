@@ -5,6 +5,7 @@
 // 대규모: 답은 메모리에서 바로 세고(문항당 1회), 방 화면 갱신은 0.5초에 한 번으로 묶어서 보냄
 // DB: know_broadcasts(방송 제목·최종 요약만). 진행 중 표는 메모리 — 서버 재시작 시 진행 중인 방송은 끝남
 // =========================
+import { attachStreamerScores } from "./bc-streamer-score.js";
 import { createFlight } from "./create-flight.js";
 import * as C from "./know-core.js";
 import { STORE } from "./know-store.js";
@@ -191,12 +192,13 @@ export function registerKnowBroadcast(io, supabaseAdmin, app) {
   app.get("/know/bc-ranking", async (req, res) => {
     try {
       if (!sb) return res.json({ ok: true, minCount: 3, rows: [] });
-      const { data, error } = await sb.from("know_broadcasts").select("id, title, streamer_nick, summary, finished_at").eq("status", "final").order("finished_at", { ascending: false }).limit(300);
+      const { data, error } = await sb.from("know_broadcasts").select("id, owner_key, user_id, title, streamer_nick, summary, finished_at").eq("status", "final").order("finished_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const b of BC.values()) { if (!b || b.phase === "final" || have.has(b.id) || !b.board || (b.board.players || 0) < 10) continue; liveIds.add(b.id); src.push({ id: b.id, title: b.title, streamer_nick: b.nick, summary: { players: b.board.players, avg: b.board.avg }, finished_at: null }); } }
-      const rows = src.map((r) => ({ id: r.id, title: r.title || r.summary?.title || "", streamer: r.streamer_nick, count: Number(r.summary?.players) || 0, score: Number(r.summary?.avg), label: null, at: r.finished_at }))
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const b of BC.values()) { if (!b || b.phase === "final" || have.has(b.id) || !b.board || (b.board.players || 0) < 10) continue; liveIds.add(b.id); src.push({ id: b.id, owner_key: b.hostKey, title: b.title, streamer_nick: b.nick, summary: { players: b.board.players, avg: b.board.avg }, finished_at: null }); } }
+      const rows = src.map((r) => ({ id: r.id, _owner: r.owner_key, _uid: r.user_id, title: r.title || r.summary?.title || "", streamer: r.streamer_nick, count: Number(r.summary?.players) || 0, score: Number(r.summary?.avg), label: null, at: r.finished_at }))
         .filter((r) => r.count >= 10 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
       rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
+      await attachStreamerScores(sb, { key: "know", resTable: "know_results", fields: ["total", "lv"], same: (x) => x.mode === "full" || x.mode === "quick" }, rows);
       res.json({ ok: true, minCount: 10, rows });
     } catch (e) { console.error("[know bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
