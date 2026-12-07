@@ -13,7 +13,7 @@ import { setFeelHooks } from "./feel.js";
 
 import { liveBcStats } from "./bc-live-rank.js";
 const BC = new Map(), REST_CACHE = new Map();
-const STATS_MS = 2000, GRACE_MS = 25 * 60 * 1000, MAX_DEADLINE_MIN = 24 * 60, MIN_BATTLE = 10;
+const STATS_MS = 2000, GRACE_MS = 25 * 60 * 1000, MAX_DEADLINE_MIN = 24 * 60, MIN_BATTLE = 3;
 const GUEST_MAX_OPEN = 1, MEMBER_MAX_OPEN = 3, GUEST_IP_WIN = 10 * 60 * 1000, PLAY_TTL = 5 * 60 * 1000;
 const GUEST_IP_MAX = () => Number(process.env.FEEL_BC_IP_MAX || 5);
 const ipMakes = new Map();
@@ -205,7 +205,7 @@ export function registerFeelBroadcast(io, supabaseAdmin, app, { memberProfile } 
       res.json({ ok: true, total: list.length, from, rows, more: end < Math.min(list.length, 1000) });
     } catch (e) { console.error("[feel bc/rank]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
-  // 방송 대항전 랭킹 (확정된 방송, 같은 난이도, 참여 10명 이상) · 기록 계속 유지
+  // 방송 대항전 랭킹 (확정된 방송, 같은 난이도, 참여 3명 이상) · 기록 계속 유지
   app.get("/feel/bc-ranking", async (req, res) => {
     try {
       const diff = C.okDiff(req.query.diff);

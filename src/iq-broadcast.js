@@ -14,7 +14,7 @@ const BC = new Map();
 const REST_CACHE = new Map();
 const STATS_MS = 2000;
 const GRACE_MS = 25 * 60 * 1000;   // 마감 전에 시작한 검사는 마감 후 25분까지 인정 (정밀 30문항 고려)
-const MIN_BATTLE = 10;
+const MIN_BATTLE = 3;
 const MAX_DEADLINE_MIN = 24 * 60;
 const GUEST_MAX_OPEN = 1, MEMBER_MAX_OPEN = 3;
 const GUEST_IP_WIN = 10 * 60 * 1000, GUEST_IP_MAX = 5;
@@ -302,7 +302,7 @@ export function registerIqBroadcast(io, supabaseAdmin, app, { memberProfile } = 
       res.json({ ok: true, mode: base.mode, minCount: MIN_BATTLE, rows });
     } catch (e) { console.error("[iq bc/battle]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
-  // 방송 대항전 랭킹(확정된 방송, 같은 모드·버전, 참여 10명 이상)
+  // 방송 대항전 랭킹(확정된 방송, 같은 모드·버전, 참여 3명 이상)
   app.get("/iq/bc-ranking", async (req, res) => {
     try {
       const mode = req.query.mode === "full" ? "full" : "quick";

@@ -188,18 +188,18 @@ export function registerKnowBroadcast(io, supabaseAdmin, app) {
   });
   if (!app) return;
   // 끝난 방송 요약 (공유 링크)
-  // 방송 대항전 랭킹: 마감된 방송 중 참여 10명 이상, 시청자 평균 순 (IQ·에이징커브와 같은 방식)
+  // 방송 대항전 랭킹: 마감된 방송 중 참여 3명 이상, 시청자 평균 순 (IQ·에이징커브와 같은 방식)
   app.get("/know/bc-ranking", async (req, res) => {
     try {
       if (!sb) return res.json({ ok: true, minCount: 3, rows: [] });
       const { data, error } = await sb.from("know_broadcasts").select("id, owner_key, user_id, title, streamer_nick, summary, finished_at").eq("status", "final").order("finished_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
-      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const b of BC.values()) { if (!b || b.phase === "final" || have.has(b.id) || !b.board || (b.board.players || 0) < 10) continue; liveIds.add(b.id); src.push({ id: b.id, owner_key: b.hostKey, title: b.title, streamer_nick: b.nick, summary: { players: b.board.players, avg: b.board.avg }, finished_at: null }); } }
+      const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const b of BC.values()) { if (!b || b.phase === "final" || have.has(b.id) || !b.board || (b.board.players || 0) < 3) continue; liveIds.add(b.id); src.push({ id: b.id, owner_key: b.hostKey, title: b.title, streamer_nick: b.nick, summary: { players: b.board.players, avg: b.board.avg }, finished_at: null }); } }
       const rows = src.map((r) => ({ id: r.id, _owner: r.owner_key, _uid: r.user_id, title: r.title || r.summary?.title || "", streamer: r.streamer_nick, count: Number(r.summary?.players) || 0, score: Number(r.summary?.avg), label: null, at: r.finished_at }))
-        .filter((r) => r.count >= 10 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
+        .filter((r) => r.count >= 3 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
       rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
       await attachStreamerScores(sb, { key: "know", resTable: "know_results", fields: ["total", "lv"], same: (x) => x.mode === "full" || x.mode === "quick" }, rows);
-      res.json({ ok: true, minCount: 10, rows });
+      res.json({ ok: true, minCount: 3, rows });
     } catch (e) { console.error("[know bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
   app.get("/know/bc/:id", async (req, res) => {

@@ -359,18 +359,18 @@ export function registerBungeo(io, supabaseAdmin, app, { getOptionalUser } = {})
       const body = { ok: true, mode, board, setKey, rows }; rankCache.set(ck, { at: now(), body }); if (rankCache.size > 100) rankCache.clear(); res.json(tx(body, req.query.lang));
     } catch (e) { console.error("[bb/ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
-  // 방송 대항전 랭킹: 마감된 방송 중 참여 10명 이상, 시청자 평균 순 (IQ·에이징커브와 같은 방식)
+  // 방송 대항전 랭킹: 마감된 방송 중 참여 3명 이상, 시청자 평균 순 (IQ·에이징커브와 같은 방식)
   app.get("/bb/bc-ranking", async (req, res) => {
     try {
-      if (!SB) return res.json({ ok: true, minCount: 10, rows: [] });
+      if (!SB) return res.json({ ok: true, minCount: 3, rows: [] });
       const { data, error } = await SB.from("bb_broadcasts").select("id, owner_key, user_id, title, streamer_nick, final_stats, finalized_at").eq("status", "final").order("finalized_at", { ascending: false }).limit(300);
       if (error) return res.status(500).json({ ok: false, error: "QUERY_FAIL" });
       const liveIds = new Set(), src = [...(data || [])]; { const have = new Set(src.map((r) => r.id)); for (const { s, row } of liveBcStats("bb", BC, bcGet)) { if (have.has(row.id) || !(true)) continue; liveIds.add(row.id); src.push({ id: row.id, owner_key: row.owner_key, user_id: row.user_id, title: row.title, streamer_nick: row.streamer_nick, mode: row.mode, diff: row.diff, final_stats: s, finalized_at: row.closes_at }); } }
       const rows = src.map((r) => ({ id: r.id, _owner: r.owner_key, _uid: r.user_id, title: r.title || r.final_stats?.title || "", streamer: r.streamer_nick, count: r.final_stats?.count || 0, score: r.final_stats?.avgMonths, label: r.final_stats?.avgProfit != null ? String(r.final_stats.avgProfit) : null, at: r.finalized_at }))
-        .filter((r) => r.count >= 10 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
+        .filter((r) => r.count >= 3 && Number.isFinite(Number(r.score))).sort((a, b) => b.score - a.score || b.count - a.count).slice(0, 50);
       rows.forEach((r) => { if (liveIds.has(r.id)) r.live = true; });
       await attachStreamerScores(SB, { key: "bb", entTable: "bb_bc_entries", resTable: "bb_results", fields: ["months", "profit"], same: () => true }, rows);
-      res.json({ ok: true, minCount: 10, rows });
+      res.json({ ok: true, minCount: 3, rows });
     } catch (e) { console.error("[bb bc-ranking]", e); res.status(500).json({ ok: false, error: "INTERNAL" }); }
   });
   app.get("/bb/bc/:id", async (req, res) => { try { const b = await loadBc(req.params.id); if (!b) return res.status(404).json({ ok: false, error: "BC_NOT_FOUND" }); await bcFinalize(b); res.json({ ok: true, stats: bcGet(b) }); } catch (e) { res.status(500).json({ ok: false, error: "INTERNAL" }); } });

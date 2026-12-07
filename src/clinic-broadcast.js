@@ -13,7 +13,7 @@ const BC = new Map();              // id → { row, entries: Map(owner_key → e
 const REST_CACHE = new Map();      // OBS 오버레이 응답 짧은 캐시 (바뀌면 바로 지움)
 const STATS_MS = 2000;             // 통계 재계산·전송 묶음 간격
 const GRACE_MS = 15 * 60 * 1000;   // 마감 전에 시작한 검사는 마감 후 15분까지 인정
-const MIN_BATTLE = 10;             // 대항전 순위에 넣을 최소 참여자 수
+const MIN_BATTLE = 3;             // 대항전 순위에 넣을 최소 참여자 수
 const MAX_DEADLINE_MIN = 24 * 60;
 const GUEST_MAX_OPEN = 1, MEMBER_MAX_OPEN = 3;      // 동시에 열 수 있는 방송 수 (게스트는 브라우저 = 주인)
 const GUEST_IP_WIN = 10 * 60 * 1000, GUEST_IP_MAX = 5;   // 게스트 만들기: 같은 IP 10분에 5개까지 (도배 방지)
