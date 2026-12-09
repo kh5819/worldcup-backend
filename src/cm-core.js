@@ -97,7 +97,7 @@ export const DT = 1 / 60; // 한 칸 시간 (고정)
 const FROST = [1, 0.88, 0.7744, 0.681472];
 export function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-// ===== 증강 20종 =====
+// ===== 증강 42종 (12-10: 20 → 42) =====
 export const AUGS = [
   { id: "echo", icon: "📣", name: "메아리 타자", desc: "같은 단어 몬스터가 전부 한꺼번에 쓰러져요", max: 1 },
   { id: "frost", icon: "❄️", name: "서리 성벽", desc: "모든 몬스터 속도 -12% (겹쳐 쌓임)", max: 3 },
@@ -113,13 +113,39 @@ export const AUGS = [
   { id: "tower", icon: "🏹", name: "자동 포탑", desc: "14초마다 성에 가장 가까운 몬스터 자동 처치 (쌓일수록 빨라짐)", max: 3 },
   { id: "lock", icon: "🔒", name: "잠금 강화", desc: "동시 몬스터 수 -2, 대신 점수 +20%", max: 2 },
   { id: "gold", icon: "🪙", name: "황금 혀", desc: "점수 +30%", max: 3 },
-  { id: "panic", icon: "🧊", name: "얼음 시간", desc: "성 체력 3 이하면 몬스터가 40% 느려져요", max: 1 },
+  { id: "panic", icon: "🥶", name: "얼음 시간", desc: "성 체력 3 이하면 몬스터가 40% 느려져요", max: 1 },
   { id: "hunter", icon: "👑", name: "보스 사냥꾼", desc: "보스 체력 -1, 보스 점수 2배", max: 2 },
   { id: "late", icon: "🐌", name: "늦은 등장", desc: "새 몬스터는 처음 3초 동안 절반 속도", max: 1 },
   { id: "keep", icon: "🔗", name: "콤보 보호", desc: "웨이브마다 오타 3번까지 콤보가 안 끊겨요", max: 1 },
   { id: "bell", icon: "🔔", name: "비상 종", desc: "체력이 처음 3 이하가 되면 화면 몬스터 전부 쓰러짐 (한 번)", max: 1 },
   { id: "heavy", icon: "🪨", name: "긴 단어 둔화", desc: "5글자 이상 몬스터는 30% 느려요", max: 1 },
+  // ===== 12-10 추가 22종 (모두 42종) =====
+  { id: "ice", icon: "🧊", name: "얼음 감옥", desc: "8초마다 성에 가까운 몬스터 2마리를 3초 동안 얼려 멈춰요 (얼린 몬스터 점수 +50%, 단계마다 1마리 더·더 자주)", max: 3 },
+  { id: "meteor", icon: "☄️", name: "유성우", desc: "18초마다 유성 3개가 떨어져 몬스터를 쓰러뜨려요 (2단계: 13초)", max: 2 },
+  { id: "fog", icon: "☁️", name: "독안개", desc: "성 앞 안개 속 몬스터는 30% 느려요 (2단계: 45%)", max: 2 },
+  { id: "gust", icon: "🌪️", name: "돌풍", desc: "16초마다 회오리가 몬스터를 모두 뒤로 날려요 (2단계: 11초)", max: 2 },
+  { id: "vine", icon: "🌿", name: "덩굴 손", desc: "쳐서 쓰러뜨리면 25% 확률로 덩굴이 몬스터 하나를 3초 묶어요 (2단계 40%)", max: 2 },
+  { id: "gem", icon: "💎", name: "보석 몬스터", desc: "몬스터 10%가 보석으로 빛나요 — 쓰러뜨리면 점수 5배 (2단계 18%)", max: 2 },
+  { id: "crit", icon: "✨", name: "치명타", desc: "쳐서 쓰러뜨릴 때 15% 확률로 점수 3배 (2단계 25%)", max: 2 },
+  { id: "hole", icon: "🕳️", name: "블랙홀", desc: "24초마다 블랙홀이 몬스터 3마리를 빨아들여요 (2단계: 17초·4마리)", max: 2 },
+  { id: "spring", icon: "⛲", name: "회복의 샘", desc: "웨이브를 넘길 때마다 체력 +1", max: 1 },
+  { id: "thorn", icon: "🌵", name: "가시 성벽", desc: "몬스터가 성을 때리면 가시가 튀어나와 근처 몬스터 1마리를 쓰러뜨려요 (2단계 2마리)", max: 2 },
+  { id: "stop", icon: "⏳", name: "시간 정지", desc: "25초마다 모든 몬스터가 2.5초 동안 멈춰요", max: 1 },
+  { id: "rhythm", icon: "🎵", name: "리듬 타자", desc: "1.5초 안에 연달아 쓰러뜨리면 점수 +50%", max: 1 },
+  { id: "long", icon: "📜", name: "긴 단어 달인", desc: "5글자 이상 단어는 점수 2배", max: 1 },
+  { id: "phoenix", icon: "🪶", name: "불사조 깃털", desc: "성이 무너지는 순간 한 번 되살아나요 (체력 절반 + 화면 몬스터 전부 불태움)", max: 1 },
+  { id: "bubble", icon: "💧", name: "물방울 방패", desc: "20초마다 성에 물방울 막이 생겨 공격 1번을 막아요 (2단계: 14초)", max: 2 },
+  { id: "sting", icon: "🦂", name: "독침", desc: "쳐서 쓰러뜨리면 같은 줄 뒤 몬스터가 독에 걸려 4초 동안 절반 속도", max: 1 },
+  { id: "laser", icon: "🌟", name: "별빛 레이저", desc: "콤보 12마다 쓰러뜨린 줄 전체를 레이저가 쓸어버려요 (2단계: 콤보 8)", max: 2 },
+  { id: "fever", icon: "🔥", name: "콤보 열기", desc: "콤보 점수 보너스가 더 커지고 100콤보까지 올라가요", max: 1 },
+  { id: "cannon", icon: "💥", name: "성벽 대포", desc: "16초마다 대포알이 날아가 몬스터와 주변을 터뜨려요 (2단계: 11초)", max: 2 },
+  { id: "daze", icon: "💫", name: "보스 기절", desc: "보스를 맞힐 때마다 2초 동안 기절해 멈춰요", max: 1 },
+  { id: "bliz", icon: "☃️", name: "눈보라", desc: "웨이브 12초가 지나면 눈보라가 몰아쳐 몬스터 25% 느려짐", max: 1 },
+  { id: "quick", icon: "🐇", name: "빠른 손", desc: "쳐서 쓰러뜨릴 때마다 포탑·얼음·유성·대포 같은 자동 스킬 충전 +0.4초", max: 1 },
 ];
+/** 시간마다 저절로 터지는 증강: 단계별 간격(초) */
+export const TIMED = { ice: [8, 7, 6], meteor: [18, 13], gust: [16, 11], hole: [24, 17], stop: [25], bubble: [20, 14], cannon: [16, 11] };
+export const ICE = { n: [2, 3, 4], dur: 3, boss: 1.5 };
 const AUG = Object.fromEntries(AUGS.map(a => [a.id, a]));
 // 증강을 전부 다 찍어 고를 게 없을 때만 나오는 카드 (멈춤 방지)
 AUG.bonus = { id: "bonus", icon: "💰", name: "보너스 점수", desc: "점수 +1,000 (모든 증강을 다 모았어요!)", max: 9999 };
@@ -140,6 +166,7 @@ export class ChatMonGame {
     this.score = 0; this.combo = 0; this.bestCombo = 0; this.kills = 0; this.miss = 0; this.chars = 0; this.leaks = 0;
     this.augs = {}; this.offer = null; this.shieldLeft = 0; this.keepLeft = 0; this.bellUsed = false; this.bossDone = false;
     this.viewers = new Map(); // id → { nick, spawned, caught, hits }
+    this.cdT = {}; this.bubble = 0; this.stopT = 0; this.revived = false; this.lastTk = -9; // 12-10 새 증강 상태
     this.atkQ = []; this.atkT = 0; this.sent = 0; this.got = 0; // 친구 대결: 받은 공격 줄 · 보낸/받은 수
     this.events = [];
   }
@@ -203,6 +230,7 @@ export class ChatMonGame {
     const m = { id: this.nextId++, word: q.word, nick: q.nick, vid: q.vid, bot: q.bot, x: CFG.spawnX, y: LANES[lane].y, fly: LANES[lane].fly, lane, spd, size,
       kind: hashStr(q.bot ? q.word : q.vid) % 8, hue: hashStr(q.vid + (q.bot ? q.word : "")) % 360, age: 0, boss, hp: boss ? Math.max(2, 3 + Math.floor(this.wave / 5) - this.lv("hunter")) : 1, dead: false, deadAt: 0 };
     if (boss) m.maxHp = m.hp;
+    if (!boss && this.lv("gem") && this.rng() < [0, 0.1, 0.18][this.lv("gem")]) m.gem = true;
     this.mons.push(m);
     if (!q.bot) { const v = this.viewers.get(q.vid); if (v) v.spawned++; }
     this.emit({ type: "spawn", m });
@@ -213,6 +241,9 @@ export class ChatMonGame {
     if (this.lv("panic") && this.hp <= 3) s *= 0.6;
     if (this.lv("late") && m.age < 3) s *= 0.5;
     if (this.lv("heavy") && m.word.length >= 5) s *= 0.7;
+    if (this.lv("fog") && m.x < CFG.castleX + 280) s *= [1, 0.7, 0.55][this.lv("fog")];
+    if (this.lv("bliz") && this.t > 12) s *= 0.75;
+    if (m.slow > 0) s *= 0.5;
     if (m.push > 0) s = -m.push * 4;
     return s;
   }
@@ -233,11 +264,18 @@ export class ChatMonGame {
     }
     // 자동 포탑
     const tw = this.lv("tower"); if (tw) { this.towerT += dt; const gap = [14, 9, 6][tw - 1]; if (this.towerT >= gap) { this.towerT = 0; const t = this.nearest(); if (t) this.kill(t, "tower"); } }
+    this.timed(dt);
+    if (this.stopT > 0) this.stopT = Math.max(0, this.stopT - dt);
     for (const m of this.mons) {
       if (m.dead) continue; m.age += dt;
       if (m.push > 0) m.push = Math.max(0, m.push - dt * 60);
-      m.x -= this.speedOf(m) * dt; if (m.x > CFG.spawnX + 40) m.x = CFG.spawnX + 40;
-      if (m.stun > 0) { m.stun -= dt; m.x += this.speedOf(m) * dt; }
+      if (m.slow > 0) m.slow = Math.max(0, m.slow - dt);
+      if (m.frozen > 0) { m.frozen -= dt; if (m.frozen <= 0) { m.frozen = 0; this.emit({ type: "thaw", m }); } }
+      if (m.root > 0) { m.root -= dt; if (m.root <= 0) m.root = 0; }
+      if (m.doom) { m.doom.t -= dt; if (m.doom.t <= 0) { const by = m.doom.by; m.doom = null; this.doomKill(m, by); if (m.dead) continue; } }
+      const halt = m.frozen > 0 || m.root > 0 || this.stopT > 0 || !!m.doom;
+      if (!halt) { m.x -= this.speedOf(m) * dt; if (m.x > CFG.spawnX + 40) m.x = CFG.spawnX + 40; }
+      if (m.stun > 0) { m.stun -= dt; if (!halt) m.x += this.speedOf(m) * dt; }
       // 같은 줄 앞 몬스터를 추월하지 않음 (말풍선 겹침 방지)
       const front = this.frontOf(m); if (front) { const gp = this.gapFor(front, m.word.length); if (m.x < front.x + gp) m.x = front.x + gp; }
       if (this.lv("trap") && this.trapLeft > 0 && !m.trapped && m.x < CFG.castleX + 110) { m.trapped = true; m.stun = 2.5; this.trapLeft--; this.emit({ type: "trap", m }); }
@@ -246,6 +284,30 @@ export class ChatMonGame {
     this.mons = this.mons.filter(m => !m.dead || this.time - m.deadAt < 1.2);
     if (this.phase === "play" && !spawning && !this.live().length) this.endWave();
   }
+  /** 시간마다 터지는 증강 (얼음 감옥·유성우·돌풍·블랙홀·시간 정지·물방울 방패·성벽 대포) */
+  timed(dt) {
+    for (const id in TIMED) {
+      const lv = this.lv(id); if (!lv) continue; const gap = TIMED[id][lv - 1];
+      this.cdT[id] = (this.cdT[id] || 0) + dt; if (this.cdT[id] < gap) continue;
+      if (id === "bubble" && this.bubble > 0) { this.cdT[id] = gap; continue; } // 이미 막이 있으면 충전된 채 대기
+      const live = this.live().filter(m => !m.doom);
+      if (id !== "bubble" && id !== "stop" && !live.length) { this.cdT[id] = gap; continue; } // 몬스터가 나오면 바로
+      this.cdT[id] = 0;
+      if (id === "ice") { const list = live.filter(m => !(m.frozen > 0)).sort((a, b) => a.x - b.x).slice(0, ICE.n[lv - 1]); for (const m of list) { m.frozen = m.boss ? ICE.boss : ICE.dur; m.fz0 = this.time; } if (list.length) this.emit({ type: "freeze", list: list.map(m => m.id) }); }
+      else if (id === "meteor") { const pool = live.filter(m => !m.boss), list = []; while (list.length < 3 && pool.length) list.push(pool.splice(Math.floor(this.rng() * pool.length), 1)[0]); for (const m of list) m.doom = { t: 0.6, by: "meteor" }; this.emit({ type: "meteor", list: list.map(m => m.id) }); }
+      else if (id === "gust") { for (const m of live) if (!m.boss) m.x = Math.min(CFG.spawnX + 40, m.x + 150); this.emit({ type: "gust" }); }
+      else if (id === "hole") { const hx = 760, hy = 440, list = live.filter(m => !m.boss).sort((a, b) => Math.hypot(a.x - hx, a.y - hy) - Math.hypot(b.x - hx, b.y - hy)).slice(0, [3, 4][lv - 1]); for (const m of list) m.doom = { t: 1.0, by: "hole" }; this.emit({ type: "hole", x: hx, y: hy, list: list.map(m => m.id) }); }
+      else if (id === "stop") { this.stopT = 2.5; this.emit({ type: "stop" }); }
+      else if (id === "bubble") { this.bubble = 1; this.emit({ type: "bubbleOn" }); }
+      else if (id === "cannon") { const t = this.nearest(); if (t) { t.doom = t.boss ? null : { t: 0.45, by: "cannon" }; if (t.boss) { this.kill(t, "cannon"); } this.emit({ type: "cannon", m: t }); } }
+    }
+  }
+  /** 늦게 터지는 공격 (유성·블랙홀·대포알이 닿는 순간) */
+  doomKill(m, by) {
+    if (m.dead) return;
+    if (by === "cannon") { const near = this.live().filter(o => o !== m && !o.boss && Math.abs(o.x - m.x) < 120 && Math.abs(o.y - m.y) < 90); this.emit({ type: "blast", m, by }); this.kill(m, by); near.forEach(o => this.kill(o, by)); return; }
+    this.emit({ type: "blast", m, by }); this.kill(m, by);
+  }
   frontOf(m) { let f = null; for (const o of this.mons) if (!o.dead && o !== m && o.lane === m.lane && o.x < m.x && (!f || o.x > f.x)) f = o; return f; }
   /** 줄에서 지금 글자 수에 맞는 첫 채팅 (안 맞는 건 버림) */
   takeQueued() { const lr = this.lenR(); while (this.queue.length) { const q = this.queue.shift(); if (q.word.length >= lr.min && q.word.length <= lr.max) return q; } return null; }
@@ -253,29 +315,40 @@ export class ChatMonGame {
   hit(m) {
     m.dead = true; m.deadAt = this.time; m.leak = true;
     if (this.shieldLeft > 0) { this.shieldLeft--; this.emit({ type: "shield", m }); return; }
+    if (this.bubble > 0) { this.bubble = 0; this.cdT.bubble = 0; this.emit({ type: "bubblePop", m }); return; }
     const dmg = m.boss ? 3 : 1; this.hp = Math.max(0, this.hp - dmg); this.leaks++; this.combo = 0;
     if (!m.bot) { const v = this.viewers.get(m.vid); if (v) v.hits += dmg; }
     this.emit({ type: "hit", m, dmg });
+    if (this.lv("thorn") && this.hp > 0) { const list = this.live().filter(o => !o.boss).sort((a, b) => a.x - b.x).slice(0, this.lv("thorn")); if (list.length) { this.emit({ type: "thorn", m, list: list.map(o => o.id) }); list.forEach(o => this.kill(o, "thorn")); } }
     if (this.lv("bell") && !this.bellUsed && this.hp > 0 && this.hp <= 3) { this.bellUsed = true; for (const o of this.live()) this.kill(o, "bell"); this.emit({ type: "bell" }); }
+    if (this.hp <= 0 && this.lv("phoenix") && !this.revived) { this.revived = true; this.hp = Math.ceil(this.maxHp / 2); this.emit({ type: "phoenix" }); for (const o of this.live()) this.kill(o, "phoenix"); }
     if (this.hp <= 0) { this.phase = "over"; this.emit({ type: "over" }); }
   }
-  mult() { return (1 + 0.3 * this.lv("gold")) * (1 + 0.2 * this.lv("lock")) * (1 + Math.min(this.combo, 50) * 0.04); }
+  mult() { return (1 + 0.3 * this.lv("gold")) * (1 + 0.2 * this.lv("lock")) * (this.lv("fever") ? 1 + Math.min(this.combo, 100) * 0.06 : 1 + Math.min(this.combo, 50) * 0.04); }
   kill(m, by = "type") {
     if (m.dead) return 0;
-    if (m.boss && m.hp > 1 && by !== "bell") { // 보스는 여러 번: 맞을 때마다 단어가 바뀜
-      m.hp--; const nx = this.botEntry(); m.word = nx.word; /* 시청자 줄은 건드리지 않음 */ m.push = 6; this.emit({ type: "bossHit", m, from: nx });
+    if (m.boss && m.hp > 1 && by !== "bell" && by !== "phoenix") { // 보스는 여러 번: 맞을 때마다 단어가 바뀜
+      m.hp--; const nx = this.botEntry(); m.word = nx.word; /* 시청자 줄은 건드리지 않음 */ m.push = 6; if (this.lv("daze")) m.stun = Math.max(m.stun || 0, 2); this.emit({ type: "bossHit", m, from: nx });
       return 0;
     }
     m.dead = true; m.deadAt = this.time; m.by = by;
-    let pts = Math.round(m.word.length * 10 * this.mult() * (m.boss ? 10 * (1 + this.lv("hunter")) : 1) * (by === "trap" ? 0.5 : 1));
-    this.score += pts; this.kills++;
+    const typed = by === "type" || by === "echo";
+    const fx = { gem: !!m.gem, ice: m.frozen > 0 && this.lv("ice") > 0, crit: false, rhythm: false, long: this.lv("long") > 0 && m.word.length >= 5 };
+    if (by === "type" && this.lv("crit") && this.rng() < [0, 0.15, 0.25][this.lv("crit")]) fx.crit = true;
+    if (by === "type" && this.lv("rhythm")) { fx.rhythm = this.time - this.lastTk <= 1.5; this.lastTk = this.time; }
+    const bonus = (fx.gem ? 5 : 1) * (fx.ice ? 1.5 : 1) * (fx.crit ? 3 : 1) * (fx.rhythm ? 1.5 : 1) * (fx.long ? 2 : 1);
+    let pts = Math.round(m.word.length * 10 * this.mult() * (m.boss ? 10 * (1 + this.lv("hunter")) : 1) * (by === "trap" ? 0.5 : 1) * bonus);
+    this.score += pts; this.kills++; m.frozen = 0; m.root = 0;
     if (!m.bot) { const v = this.viewers.get(m.vid); if (v) v.caught++; }
     if (this.lv("knock")) for (const o of this.mons) if (!o.dead && o !== m && Math.abs(o.x - m.x) < 220 && Math.abs(o.y - m.y) < 160) o.push = Math.max(o.push || 0, 12 * this.lv("knock"));
     const vg = [0, 15, 10][this.lv("vamp")]; if (vg && this.kills % vg === 0 && this.hp < this.maxHp) { this.hp++; this.emit({ type: "heal" }); }
-    this.emit({ type: "kill", m, pts, by });
+    this.emit({ type: "kill", m, pts, by, ...fx });
     if (this.mode === "battle" && (by === "type" || by === "echo")) { const n = m.boss ? 3 : 1; this.sent += n; this.emit({ type: "send", word: m.word, n, m }); }
-    if (by === "type" || by === "echo") {
+    if (typed) {
       const ch = [0, 0.25, 0.45][this.lv("chain")]; if (ch && this.rng() < ch) { const o = this.live().filter(x => !x.boss).sort((a, b) => a.x - b.x)[0]; if (o) { this.emit({ type: "zap", from: m, to: o }); this.kill(o, "chain"); } }
+      const vn = [0, 0.25, 0.4][this.lv("vine")]; if (vn && this.rng() < vn) { const o = this.live().filter(x => !x.boss && !(x.root > 0) && !(x.frozen > 0)).sort((a, b) => a.x - b.x)[0]; if (o) { o.root = 3; this.emit({ type: "vine", m: o }); } }
+      if (this.lv("sting")) { let b = null; for (const o of this.mons) if (!o.dead && o.lane === m.lane && o.x > m.x && (!b || o.x < b.x)) b = o; if (b) { b.slow = 4; this.emit({ type: "sting", m: b, from: m }); } }
+      if (this.lv("quick")) { for (const id in TIMED) if (this.lv(id)) this.cdT[id] = (this.cdT[id] || 0) + 0.4; if (this.lv("tower")) this.towerT += 0.4; }
     }
     return pts;
   }
@@ -297,6 +370,7 @@ export class ChatMonGame {
     const targets = this.lv("echo") ? hits : [hits[0]];
     this.combo++; this.bestCombo = Math.max(this.bestCombo, this.combo); this.chars += t.length;
     let pts = 0; targets.forEach((m, i) => { pts += this.kill(m, i ? "echo" : "type"); });
+    const lz = [0, 12, 8][this.lv("laser")]; if (lz && this.combo % lz === 0) { const lane = targets[0].lane, list = this.live().filter(x => !x.boss && x.lane === lane); this.emit({ type: "laser", lane, y: LANES[lane].y, list: list.map(x => x.id) }); list.forEach(x => this.kill(x, "laser")); }
     if (this.mode === "battle" && this.combo % 10 === 0) { this.sent += 2; this.emit({ type: "send", word: "", n: 2, combo: this.combo }); } // 콤보 10마다 공격 2개 더
     const bk = [0, 10, 7][this.lv("bomb")]; if (bk && this.combo % bk === 0) { const near = this.live().filter(x => !x.boss).sort((a, b) => a.x - b.x).slice(0, 3); this.emit({ type: "bomb", list: near.map(x => x.id) }); near.forEach(x => this.kill(x, "bomb")); }
     return { ok: true, n: targets.length, pts };
@@ -319,6 +393,8 @@ export class ChatMonGame {
     if (id === "wall") { this.maxHp += 3; this.hp += 3; }
     if (id === "bonus") this.score += 1000;
     this.offer = null; this.phase = "play"; this.wave++; this.t = 0; this.bossDone = false; this.spawnT = 0.3; this.botT = 1;
+    if (this.lv("spring") && this.hp < this.maxHp) { this.hp++; this.emit({ type: "heal", by: "spring" }); }
+    this.stopT = 0;
     this.shieldLeft = this.lv("shield"); this.keepLeft = this.lv("keep") ? 3 : 0; this.trapLeft = this.lv("trap") ? 6 : 0;
     const lr = this.lenR(), prev = this.lenR(this.wave - 1);
     if (lr !== prev) { const drop = this.queue.filter(q => !q.bot && (q.word.length < lr.min || q.word.length > lr.max)); if (drop.length) { this.queue = this.queue.filter(q => !drop.includes(q)); this.emit({ type: "requeue", list: drop.map(q => q.nick).slice(0, 30), n: drop.length }); } }

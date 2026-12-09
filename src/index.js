@@ -90,7 +90,9 @@ import { registerSlot } from "./slot.js"; // DUO 증강 슬롯 타워 (2026-11-2
 import { registerAppleLand } from "./appleland.js"; // 사과 땅따먹기 (2026-11-29)
 import { registerWordChain } from "./wd.js"; // 플듀 끝말잇기 (2026-11-21)
 import { registerChatMon } from "./chatmon.js"; // 채팅 몬스터 습격 (2026-12-04, 스트리머 타자 디펜스)
-import { registerChatMonBattle } from "./chatmon-battle.js"; // 채팅 몬스터 습격 친구 대결 2~50명 (2026-12-05, cmb:*)
+import { registerChatMonBattle } from "./chatmon-battle.js";
+import { registerIsland } from "./island.js"; // 채팅 무인도 생존 투표 (2026-12-09, 시청자 !1~!4 투표·직업 제안, is:*)
+import { registerChatRace } from "./chatrace.js"; // 채팅 경주 (2026-12-09, 시청자 !참가 !달려 말 경주, cr:*) // 채팅 몬스터 습격 친구 대결 2~50명 (2026-12-05, cmb:*)
 import { setStreamLogger } from "./stream-log.js"; // 게임 스트리머 모드 켜면 admin 기록 (2026-11-22)
 import { registerTerritory } from "./territory.js"; // DUO TERRITORY 증강 땅따먹기 (2026-11-16)
 import { registerBomb } from "./bomb.js"; // DUO BOMB ARENA (2026-11-16)
@@ -11226,6 +11228,8 @@ registerAppleLand(io, supabaseAdmin); // 사과 땅따먹기 (2026-11-29, 혼자
 setStreamLogger((o) => _logStreamerChat(o)); // 게임 스트리머 모드: 방장이 켜는 순간 admin 「📺 스트리머」에 기록 (platform "game")
 registerWordChain(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat({ ...o, contentMode: "wordchain" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 플듀 끝말잇기 (혼자+AI·2~8인·시청자 채팅 자리, 채팅 연결 키 "dw_wd_코드")
 registerChatMon(io, { supabase: supabaseAdmin, whoAmI: _cmWhoAmI, linkChat: (o) => _dwLinkChat({ ...o, contentMode: "chatmon" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 채팅 몬스터 습격 (시청자 !단어 → 몬스터, 연결 키 "dw_cm_소켓")
+registerIsland(io, { supabase: supabaseAdmin, whoAmI: _cmWhoAmI, linkChat: (o) => _dwLinkChat({ ...o, contentMode: "island" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 채팅 무인도 (연결 키 "dw_is_소켓", admin 기록 contentMode "island")
+registerChatRace(io, { supabase: supabaseAdmin, whoAmI: _cmWhoAmI, linkChat: (o) => _dwLinkChat({ ...o, contentMode: "chatrace" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 채팅 경주 (연결 키 "dw_cr_소켓", admin 기록 contentMode "chatrace")
 registerChatMonBattle(io, supabaseAdmin); // 채팅 몬스터 습격 친구 대결 (방 코드, 공격 몬스터 주고받기, 랭킹 없음)
 registerTerritory(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat(o), unlinkChat: (k) => _dwUnlinkChat(k) }); // DUO TERRITORY (스트리머 후원: 대전쟁과 같은 연결 함수, 키 "dw_tr_코드")
 registerBomb(io, supabaseAdmin); // DUO BOMB ARENA
@@ -14892,7 +14896,7 @@ async function _cmWhoAmI(platform, accessToken) {
     return { channelId: String(channelId).slice(0, 100), nickname: String(c.channelName || c.nickname || "").slice(0, 30) || null };
   } catch { return null; }
 }
-const STREAMER_LOG_MODES = { chatmon: "채팅 몬스터 습격 스트리머 모드", zero: "격리구역: 제로 스트리머 모드", rift: "운명의 균열 스트리머 모드", duowars: "플듀 운빨 대전쟁 스트리머 모드", sky: "증강 공중전 스트리머 모드", slot: "증강 슬롯 타워 스트리머 모드", wordchain: "플듀 끝말잇기 스트리머 모드", territory: "증강 땅따먹기 스트리머 모드", flick: "증강 알까기 스트리머 모드", ttfe: "증강 2048 스트리머 모드", jelly: "증강 젤리 매치 스트리머 모드", brick: "증강 벽돌깨기 스트리머 모드", baseball: "플듀 베이스볼 스트리머 모드", survival: "증강 서바이벌 아레나 스트리머 모드", fish: "증강 물고기 키우기 스트리머 모드", draw: "그려봐 스트리머 모드", omok: "오목 스트리머 모드", lifebc: "인생 방송국 스트리머 모드", lifebc_don: "인생 방송국 후원 방송 모드", mafia: "플듀 마피아 스트리머 모드", ptest: "심리테스트 시청자 참여", bingo: "빙고 시청자 참여", raising: "플듀 키우기 스트리머 모드" };
+const STREAMER_LOG_MODES = { chatrace: "채팅 경주 스트리머 모드", island: "채팅 무인도 생존 스트리머 모드", chatmon: "채팅 몬스터 습격 스트리머 모드", zero: "격리구역: 제로 스트리머 모드", rift: "운명의 균열 스트리머 모드", duowars: "플듀 운빨 대전쟁 스트리머 모드", sky: "증강 공중전 스트리머 모드", slot: "증강 슬롯 타워 스트리머 모드", wordchain: "플듀 끝말잇기 스트리머 모드", territory: "증강 땅따먹기 스트리머 모드", flick: "증강 알까기 스트리머 모드", ttfe: "증강 2048 스트리머 모드", jelly: "증강 젤리 매치 스트리머 모드", brick: "증강 벽돌깨기 스트리머 모드", baseball: "플듀 베이스볼 스트리머 모드", survival: "증강 서바이벌 아레나 스트리머 모드", fish: "증강 물고기 키우기 스트리머 모드", draw: "그려봐 스트리머 모드", omok: "오목 스트리머 모드", lifebc: "인생 방송국 스트리머 모드", lifebc_don: "인생 방송국 후원 방송 모드", mafia: "플듀 마피아 스트리머 모드", ptest: "심리테스트 시청자 참여", bingo: "빙고 시청자 참여", raising: "플듀 키우기 스트리머 모드" };
 async function _logStreamerChat({ platform, channelId, nickname, contentId, roomCode, hostUserId, hostNick, contentMode }) {
   try {
     if (!platform || !channelId) return; // 식별자 없으면 기록 안 함
