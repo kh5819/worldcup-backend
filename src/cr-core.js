@@ -24,7 +24,16 @@ const CMD_ALIAS = {
   run: ["달려", "ㄷㄹ", "달", "run", "go", "走れ", "はしれ", "ハシレ", "走"],
   boost: ["부스터", "부스트", "ㅂㅅㅌ", "boost", "ブースト", "ぶーすと"],
   banana: ["바나나", "ㅂㄴㄴ", "banana", "バナナ", "ばなな"],
+  // 12-10 ⌨️ 빨리 치기 단어 (화면에 뜬 단어만 정답 — 어느 언어로 쳐도 같은 단어)
+  q0: ["당근", "にんじん", "ニンジン", "人参", "carrot"],
+  q1: ["히힝", "ひひーん", "ヒヒーン", "neigh"],
+  q2: ["우승", "ゆうしょう", "優勝", "win"],
+  q3: ["질주", "しっそう", "疾走", "dash"],
+  q4: ["파이팅", "ふぁいと", "ファイト", "fight"],
+  q5: ["골인", "ごーる", "ゴール", "goal"],
 };
+/** 빨리 치기 단어: [한국어, 일본어, 영어] */
+export const QWORDS = [["당근", "にんじん", "carrot"], ["히힝", "ヒヒーン", "neigh"], ["우승", "優勝", "win"], ["질주", "疾走", "dash"], ["파이팅", "ファイト", "fight"], ["골인", "ゴール", "goal"]];
 const CMD_MAP = new Map(); for (const k in CMD_ALIAS) for (const w of CMD_ALIAS[k]) CMD_MAP.set(w.toLowerCase(), k);
 export const CMDS = Object.keys(CMD_ALIAS);
 /** "!달려" → "run" (아니면 null) */
@@ -43,7 +52,16 @@ export const EVENTS = [
   { id: "slow", ico: "🐢", name: "슬로모션", desc: "3초 동안 모두 느려져요", cd: 12, dur: 3 },
   { id: "swap", ico: "🌪️", name: "회오리", desc: "아무나 열 쌍의 자리가 바뀌어요", cd: 14 },
   { id: "fever", ico: "🔥", name: "질주 타임", desc: "4초 동안 !달려 효과 두 배", cd: 14, dur: 4 },
+  // 12-10 재미 사건 5종 (버튼 9·0·Q·W·E)
+  { id: "quick", ico: "⌨️", name: "빨리 치기", desc: "화면에 뜬 단어를 먼저 친 20명이 부스터!", cd: 16, dur: 6, solo: false },
+  { id: "carrot", ico: "🥕", name: "황금 당근", desc: "트랙에 황금 당근! 먼저 먹은 말이 4초 동안 날아가요", cd: 14 },
+  { id: "bull", ico: "🐂", name: "성난 황소", desc: "황소가 거꾸로 달려와 부딪힌 말을 뒤로 날려요", cd: 16, dur: 6 },
+  { id: "dragon", ico: "🐉", name: "드래곤", desc: "드래곤이 1등을 낚아채 꼴찌 근처에 떨어뜨려요", cd: 20 },
+  { id: "shortcut", ico: "🌉", name: "지름길", desc: "4초 동안 열린 문을 지나는 말은 100m 앞으로 순간이동", cd: 16, dur: 4 },
 ];
+export const QUICK = { n: 20, botWait: 1.5 }; // 빨리 치기: 선착순 인원, 봇은 이만큼 늦게 시작
+export const BULL = { spd: 50, knock: 50, band: 0.17 }; // 황소: 거꾸로 달리는 속도, 밀려나는 거리
+export const GATE = { jump: 100 };
 // 12-10 트랙 날씨: 속도·미끄러짐이 달라짐
 export const TRACKS = {
   sun: { ico: "☀️", name: "맑은 날", desc: "기본 트랙", spd: 1 },
@@ -71,14 +89,15 @@ export class RaceGame {
     this.botN = Math.max(0, Math.min(200, bots | 0)); this.autoEv = !!autoEv || this.mode === "solo";
     this.phase = "lobby"; this.frame = 0; this.t = 0; this.raceT = 0; this.countT = 0;
     this.horses = []; this.byId = new Map(); this.bananas = []; this.events = []; // 화면 연출용 사건 알림 큐
-    this.fx = { reverse: 0, rocket: 0, slow: 0, fever: 0 }; this.evCd = {}; this.evLast = -99; this.autoNext = 9;
+    this.fx = { reverse: 0, rocket: 0, slow: 0, fever: 0, quick: 0, bull: 0, shortcut: 0 };
+    this.quick = null; this.quickN = 0; this.carrots = []; this.bull = null; this.gate = null; this.evCd = {}; this.evLast = -99; this.autoNext = 9;
     this.finN = 0; this.firstFinT = 0; this.log = []; this.over = false; this.condT = 0; this.lastEv = null;
     if (this.mode === "solo") this._add("me", String(nick || "나").slice(0, 14), false, true);
     for (const c of Array.isArray(carry) ? carry.slice(0, CR.maxHorses) : []) if (c && typeof c.id === "string" && !this.byId.has(c.id)) this._add(c.id, String(c.nick || "시청자").slice(0, 14), false);
   }
   _add(id, nick, bot, me = false) {
     const i = this.horses.length;
-    const h = { i, id, nick, bot, me, x: 0, px: 0, y: (i * 0.6180339887 + 0.13) % 1, base: 15.8 + this.rng() * 3.4, cond: 1, dash: 0, boost: 0, stun: 0, slip: 0, rocket: 0,
+    const h = { i, id, nick, bot, me, x: 0, px: 0, y: (i * 0.6180339887 + 0.13) % 1, base: 15.8 + this.rng() * 3.4, cond: 1, dash: 0, boost: 0, stun: 0, slip: 0, rocket: 0, gold: 0,
       usedBoost: false, usedBanana: false, lastRun: -99, runs: 0, fin: 0, place: 0, hue: hashStr(id) % 360, act: 0, actK: "" , ai: bot ? { p: 0.25 + this.rng() * 0.6, bAt: 8 + this.rng() * 40, nAt: 5 + this.rng() * 50 } : null };
     this.horses.push(h); this.byId.set(id, h); return h;
   }
@@ -102,6 +121,11 @@ export class RaceGame {
   }
   _cmd(h, cmd) {
     if (h.fin) return "fin";
+    if (cmd[0] === "q") { // ⌨️ 빨리 치기: 한 사람 한 번만, 틀리면 끝
+      const Q = this.quick; if (!Q || this.fx.quick <= 0) return "noq"; if (Q.done.has(h.i)) return "dup"; Q.done.add(h.i);
+      if (cmd !== "q" + Q.w) return "wrong"; if (Q.left <= 0) return "late";
+      Q.left--; h.boost = CR.boost; h.act = 1.4; h.actK = "quick"; this._note("quick", h); return "ok";
+    }
     if (cmd === "run") {
       const gap = h.me ? CR.soloGap : CR.runGap; if (this.raceT - h.lastRun < gap - 1e-9) return "fast";
       h.lastRun = this.raceT; h.runs++; h.dash = Math.min(CR.dashMax, h.dash + (h.me ? 0.35 : CR.dash)); h.act = 0.5; h.actK = this.fx.reverse > 0 ? "rev" : "run";
@@ -135,14 +159,33 @@ export class RaceGame {
     if (!this.canEvent(id)) return false;
     const e = EV[id], live = this.horses.filter(h => !h.fin);
     this.evCd[id] = e.cd; this.evLast = this.raceT; this.lastEv = { id, t: this.raceT };
-    const hit = [];
+    const hit = [], ex = {};
     if (id === "bolt") { for (const h of this._order().filter(h => !h.fin).slice(0, 3)) { h.stun = Math.max(h.stun, CR.stunBolt); h.slip = 0; hit.push(h.i); } }
     else if (id === "pit") { for (const h of live) if (this.rng() < 1 / 3) { h.stun = Math.max(h.stun, CR.stunPit); hit.push(h.i); } }
     else if (id === "bananas") { const lead = this._order().find(h => !h.fin); const lx = lead ? lead.x : 0; const n = Math.min(40, 6 + Math.ceil(live.length / 8)); for (let k = 0; k < n; k++) this.bananas.push({ x: Math.min(CR.TRACK - 5, lx + 15 + this.rng() * 190), y: this.rng(), own: -1, t: 0 }); }
     else if (id === "rocket") { const o = this._order().filter(h => !h.fin); for (const h of o.slice(Math.floor(o.length * 0.75))) { h.rocket = e.dur; hit.push(h.i); } }
     else if (id === "swap") { const n = Math.min(10, Math.floor(live.length / 2)); for (let k = 0; k < n; k++) { const a = live[Math.floor(this.rng() * live.length)], b = live[Math.floor(this.rng() * live.length)]; if (a === b) continue; const t = a.x; a.x = b.x; b.x = t; a.px = a.x; b.px = b.x; hit.push(a.i, b.i); } }
+    else if (id === "quick") { this.quick = { w: Math.floor(this.rng() * QWORDS.length), left: QUICK.n, done: new Set(), n: ++this.quickN }; ex.w = this.quick.w; }
+    else if (id === "carrot") {
+      const o = this._order().filter(h => !h.fin); if (!o.length) return false;
+      const tg = o[Math.min(o.length - 1, Math.floor(o.length * (0.25 + this.rng() * 0.45)))], band = Math.min(0.5, Math.max(0.1, 1.2 / o.length));
+      // 그 줄 근처 맨 앞 말보다 30~60m 앞에 → 바로 먹히지 않고 몇 초 동안 경쟁
+      let front = tg.x; for (const h of o) if (Math.abs(h.y - tg.y) <= band && h.x > front) front = h.x;
+      const c = { x: Math.min(CR.TRACK - 40, front + 30 + this.rng() * 30), y: tg.y, band, t: 0 };
+      this.carrots.push(c); ex.x = c.x; ex.y = c.y;
+    }
+    else if (id === "bull") { const lead = this._order().find(h => !h.fin); const y0 = 0.15 + this.rng() * 0.7; this.bull = { x: Math.min(CR.TRACK, (lead ? lead.x : 0) + 40), y: y0, y0, ph: this.rng() * 6, hit: new Set() }; ex.x = this.bull.x; ex.y = y0; }
+    else if (id === "dragon") {
+      const o = this._order().filter(h => !h.fin); if (!o.length) return false; const L = o[0], last = o[o.length - 1];
+      const to = o.length > 1 ? Math.min(L.x, Math.max(0, last.x + 10 + this.rng() * 20)) : Math.max(0, L.x - 200);
+      ex.from = L.x; ex.to = to; L.x = L.px = to; L.stun = Math.max(L.stun, 1.2); L.dash = 0; L.boost = 0; L.rocket = 0; L.gold = 0; hit.push(L.i);
+    }
+    else if (id === "shortcut") {
+      const xs = live.map(h => h.x).sort((a, b) => a - b), mid = xs.length ? xs[Math.floor(xs.length / 2)] : 0;
+      this.gate = { x: Math.max(80, Math.min(CR.TRACK - 160, mid + 25)), hit: new Set() }; ex.x = this.gate.x;
+    }
     if (e.dur) this.fx[id] = e.dur;
-    this.events.push({ k: "ev", id, t: this.raceT, hit });
+    this.events.push({ k: "ev", id, t: this.raceT, hit, ...ex });
     return true;
   }
   _note(k, h) { if (this.events.length < 400) this.events.push({ k, i: h.i, t: this.raceT }); }
@@ -158,11 +201,18 @@ export class RaceGame {
     if (this.phase !== "race") return;
     this.raceT += dt;
     for (const k in this.fx) if (this.fx[k] > 0) this.fx[k] = Math.max(0, this.fx[k] - dt);
+    if (this.fx.quick <= 0) this.quick = null; if (this.fx.shortcut <= 0) this.gate = null;
+    // 🐂 황소: 결승 쪽에서 거꾸로 달려오며 지그재그, 부딪힌 말은 뒤로 밀리고 잠깐 멈춤
+    if (this.bull) {
+      const B = this.bull; B.x -= BULL.spd * dt; B.y = Math.max(0.02, Math.min(0.98, B.y0 + Math.sin(this.raceT * 1.3 + B.ph) * 0.28));
+      if (this.fx.bull <= 0 || B.x < -10) this.bull = null;
+      else for (const h of this.horses) { if (h.fin || B.hit.has(h.i) || Math.abs(h.y - B.y) > BULL.band || Math.abs(h.x - B.x) > 8) continue; B.hit.add(h.i); h.x = h.px = Math.max(0, h.x - BULL.knock); h.stun = Math.max(h.stun, 1); h.slip = 1; h.dash = 0; this._note("bull", h); }
+    }
     for (const k in this.evCd) if (this.evCd[k] > 0) this.evCd[k] = Math.max(0, this.evCd[k] - dt);
     // 자동 사건 (혼자 하기 또는 스트리머가 켰을 때) — 스트리머가 최근에 터뜨렸으면 미룸
     if (this.autoEv && this.raceT >= this.autoNext) {
       if (this.raceT - this.evLast < 8) this.autoNext = this.evLast + 8 + this.rng() * 3;
-      else { const ok = EVENTS.filter(e => this.canEvent(e.id)); if (ok.length) { const e = ok[Math.floor(this.rng() * ok.length)]; this._event(e.id); } this.autoNext = this.raceT + 9 + this.rng() * 5; }
+      else { const ok = EVENTS.filter(e => this.canEvent(e.id) && (this.mode !== "solo" || e.solo !== false)); if (ok.length) { const e = ok[Math.floor(this.rng() * ok.length)]; this._event(e.id); } this.autoNext = this.raceT + 9 + this.rng() * 5; }
     }
     // 컨디션 (2초마다 조금씩 바뀜 — 운도 실력)
     this.condT -= dt; const reroll = this.condT <= 0; if (reroll) this.condT = 2;
@@ -177,6 +227,7 @@ export class RaceGame {
         if (this.rng() < h.ai.p * dt * 1.1 && !(rev && this.rng() < 0.7)) this._cmd(h, "run");
         if (!h.usedBoost && this.raceT >= h.ai.bAt) this._cmd(h, "boost");
         if (!h.usedBanana && this.raceT >= h.ai.nAt) this._cmd(h, "banana");
+        if (this.quick && !this.quick.done.has(h.i) && EV.quick.dur - this.fx.quick > QUICK.botWait && this.rng() < h.ai.p * dt * 0.3) this._cmd(h, "q" + this.quick.w);
       }
       h.px = h.x;
       if (h.stun > 0) { h.stun -= dt; if (h.slip > 0) h.slip -= dt; if (h.mud > 0) h.mud -= dt; continue; }
@@ -185,15 +236,24 @@ export class RaceGame {
       if (h.dash > 0) { h.dash -= dt; v *= rev ? -0.55 : fever ? 1 + (CR.dashMul - 1) * 2 : CR.dashMul; }
       if (h.boost > 0) { h.boost -= dt; v = Math.abs(v) * CR.boostMul; }
       if (h.rocket > 0) { h.rocket -= dt; v = Math.abs(v) * 2; }
+      if (h.gold > 0) { h.gold -= dt; v = Math.abs(v) * 2.2; }
       h.x = Math.max(0, h.x + v * slow * dt);
       // 바나나 밟기 (내가 버린 건 안 밟음)
       if (h.x > h.px) for (let b = 0; b < this.bananas.length; b++) {
         const bn = this.bananas[b]; if (bn.own === h.i || bn.x <= h.px || bn.x > h.x) continue;
         h.stun = CR.stunBanana * (tk.banana || 1); h.slip = h.stun; h.x = bn.x; this.bananas.splice(b, 1); this._note("slip", h); break;
       }
+      // 🥕 황금 당근: 같은 줄 근처에서 먼저 지나간 말이 먹음
+      if (h.x > h.px) for (let c = 0; c < this.carrots.length; c++) {
+        const cr = this.carrots[c]; if (cr.x <= h.px || cr.x > h.x || Math.abs(h.y - cr.y) > cr.band) continue;
+        h.gold = 4; h.stun = 0; this.carrots.splice(c, 1); this._note("carrot", h); break;
+      }
+      // 🌉 지름길: 열린 문을 지나면 앞으로 순간이동 (한 번만)
+      if (this.gate && h.x > h.px && h.px < this.gate.x && h.x >= this.gate.x && !this.gate.hit.has(h.i)) { this.gate.hit.add(h.i); h.x = h.px = Math.min(CR.TRACK - 15, h.x + GATE.jump); this._note("warp", h); }
       if (h.x >= CR.TRACK) { h.x = CR.TRACK; h.fin = this.frame; h.place = ++this.finN; if (h.place === 1) { this.firstFinT = this.raceT; this._note("win", h); } else if (h.place <= 3) this._note("podium", h); }
     }
     for (const b of this.bananas) b.t += dt;
+    for (const c of this.carrots) c.t += dt; if (this.carrots.length) this.carrots = this.carrots.filter(c => c.t < 15);
     const all = this.finN >= this.horses.length;
     if (all || (this.finN && this.raceT - this.firstFinT >= CR.afterWin) || this.raceT >= CR.raceMax) this._end();
   }

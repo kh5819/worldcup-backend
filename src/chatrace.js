@@ -9,7 +9,7 @@
 import { replay, parseCmd, DT, CR } from "./cr-core.js";
 import { createCrRank } from "./cr-rank.js";
 const LINK_MAX_PER_SEC = 300, RUN_MAX_PER_SEC = 150; // 한 방송에서 화면으로 보내는 채팅 수 (초당) — !달려는 150개까지, 참가·부스터·바나나는 몰려도 300개까지
-const GAP = { run: 1000, join: 2500, boost: 2500, banana: 2500 }; // 같은 시청자·같은 명령 간격 (ms)
+const GAP = { run: 1000, join: 2500, boost: 2500, banana: 2500 }; // 같은 시청자·같은 명령 간격 (ms) — 빨리 치기 단어(q0~q5)는 2500
 const now = () => Date.now();
 function pickText(m) { return [m?.content, m?.message, m?.msg, m?.text, m?.content?.message, m?.content?.content].find(v => typeof v === "string"); }
 const str = (v) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -27,7 +27,7 @@ export function registerChatRace(io, hooks = {}) {
       let prof = m?.profile; if (typeof prof === "string") { try { prof = JSON.parse(prof); } catch { prof = null; } }
       const id = String(m?.senderChannelId ?? m?.uid ?? prof?.nickname ?? "").slice(0, 64); if (!id) return;
       const nick = String(prof?.nickname ?? m?.nickname ?? m?.nick ?? "시청자").replace(/[\u0000-\u001f​-‏‪-‮<>]/g, "").trim().slice(0, 14) || "시청자";
-      const t = now(), tk = id + "\u0001" + cmd; if (t - (tries.get(tk) || 0) < GAP[cmd]) return; tries.set(tk, t); if (tries.size > 20000) tries.clear();
+      const t = now(), tk = id + "\u0001" + cmd; if (t - (tries.get(tk) || 0) < (GAP[cmd] ?? 2500)) return; tries.set(tk, t); if (tries.size > 20000) tries.clear();
       const s = Math.floor(t / 1000); if (s !== sec) { sec = s; secCount = 0; } if (secCount >= LINK_MAX_PER_SEC || (cmd === "run" && secCount >= RUN_MAX_PER_SEC)) return; secCount++;
       if (game && !game.done && game.sent.size < 100000) { game.sent.set(tk, (game.sent.get(tk) || 0) + 1); if (!game.nicks.has(id)) game.nicks.set(id, nick); }
       socket.emit("cr:chat", { id, nick, cmd });
