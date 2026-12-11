@@ -181,3 +181,8 @@ export function registerRiftBattle(io, supabaseAdmin) {
   });
 }
 export const _rfbTest = { ROOMS, onDeadline };
+// 공개방: rift.js가 "rift" 목록에 같이 올림 (줄마다 game "riftbattle" → 링크 ?battle=)
+export const rfbPub = {
+  rows: () => { const out = []; for (const r of ROOMS.values()) { if (!r.isPublic || r.phase !== "lobby") continue; const n = r.players.filter(Boolean).length; if (n >= B_MAX) continue; out.push({ game: "riftbattle", code: r.code, host: r.players.find(p => p?.uid === r.host)?.name || "", n, max: B_MAX }); } return out; },
+  lobbyOf: (uid) => { for (const r of ROOMS.values()) if (r.phase === "lobby" && r.host === uid) return r; return null; },
+};

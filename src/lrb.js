@@ -9,6 +9,7 @@
 // 진행 상태는 메모리. 재접속하면 이어서. 방장이 오래 없으면 다음 사람에게 방장 넘김.
 // 엔진 원본은 프론트 js/life — scripts/sync-life-reborn.mjs 로 src/life-reborn 에 복사
 // =========================
+import { addPublicList } from "./public-rooms.js";
 import * as L from "./life-reborn/life-engine.js";
 import { ACTIONS, canDo, applyAction, applyParty, partnerYear, FUNERAL, publicView, diffNotices, linkOf } from "./life-reborn/life-mp.js";
 import { COUNTRY_BY_ID, ERA_BY_ID, pickBirthYear } from "./life-reborn/life-world.js";
@@ -399,3 +400,6 @@ export function registerLifeReborn(io) {
 }
 // 시험용
 export const __lrb = { ROOMS, advance, finishRoom };
+// 공개방 (게임천국 "지금 열린 공개 방") — 방장이 🌐 버튼으로 켠 대기 방만
+addPublicList("lifegame", () => { const out = []; for (const r of ROOMS.values()) { if (!r.isPublic || r.phase !== "lobby" || r.players.size >= r.max) continue; out.push({ code: r.code, host: r.players.get(r.hostKey)?.nick || "", n: r.players.size, max: r.max, ...(r.title ? { title: r.title } : {}) }); } return out; },
+  { lobbyOf: (uid) => { for (const r of ROOMS.values()) if (r.phase === "lobby" && (r.hostKey === "g:" + uid || r.hostKey === "u:" + uid)) return r; return null; } });

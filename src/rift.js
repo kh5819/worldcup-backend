@@ -14,6 +14,8 @@ import DATA from "./rift-data.js";
 import * as R from "./rift-core.js";
 import { parseAmount, cleanDonor } from "./duowars-stream.js";
 import { logGameStreamer } from "./stream-log.js"; // 스트리머 모드 켜면 admin 「📺 스트리머」 기록
+import { addPublicList } from "./public-rooms.js";
+import { rfbPub } from "./rift-battle.js";
 R.setData(DATA);
 
 const ROOMS = new Map();
@@ -397,3 +399,6 @@ export function registerRift(io, supabaseAdmin, app, hooks = {}) {
   });
 }
 export const _riftTest = { ROOMS, schedule, onDeadline, tally, onPlatformDonation, onPlatformChat };
+// 공개방 (게임천국 "지금 열린 공개 방") — 협동 대기 방(4명 미만) + 덱 배틀 대기 방, 방장이 🌐 버튼으로 켠 것만
+addPublicList("rift", () => { const out = []; for (const r of ROOMS.values()) { if (!r.isPublic || r.phase !== "lobby") continue; const ps = r.players.filter(Boolean), n = ps.length; if (n >= 4) continue; out.push({ code: r.code, host: r.players[r.host]?.name || "", n, max: 4 }); } return out.concat(rfbPub.rows()); },
+  { lobbyOf: (uid) => { for (const r of ROOMS.values()) if (r.phase === "lobby" && r.players[r.host]?.uid === uid) return r; return rfbPub.lobbyOf(uid); } });
