@@ -20,7 +20,7 @@ export const LEN_STEPS = {
 export const lenRange = (w, lang = "ko") => { const st = LEN_STEPS[lang] || LEN_STEPS.ko; let r = st[0]; for (const s of st) if (w >= s.from) r = s; return r; };
 
 export const waveCap = (w) => Math.min(CFG.capMax, CFG.baseCap + CFG.capStep * (w - 1));
-export const waveSpeed = (w) => 50 * (1 + 0.15 * (w - 1));              // 픽셀/초 (화면 폭 1280 기준, 12-05 더 어렵게)
+export const waveSpeed = (w) => Math.min(500, 50 * (1 + 0.15 * (w - 1) + 0.12 * Math.max(0, w - 7))); // 픽셀/초 (화면 폭 1280 기준) · 12-11 웨이브 8부터 더 빨라짐
 export const spawnGap = (w) => Math.max(0.2, 0.9 - 0.07 * (w - 1));      // 줄 선 채팅이 나오는 간격
 export const botGap = (w) => Math.max(0.35, 2.0 - 0.17 * (w - 1));      // 채팅이 없을 때 봇 몬스터 간격
 export const isBossWave = (w) => w % 5 === 0;
@@ -260,7 +260,8 @@ export class ChatMonGame {
       const room = this.live().filter(m => !m.boss).length < this.cap();
       if (room && this.spawnT <= 0 && this.queue.length) { const q = this.takeQueued(); if (q) { if (this.spawn(q)) this.spawnT = spawnGap(this.wave); else this.queue.unshift(q); } }
       if (this.atkQ.length) { this.atkT -= dt; if (this.atkT <= 0 && this.live().filter(m => !m.boss).length < this.cap() + ATK.extra) { const q = this.atkQ.shift(); const m = this.spawn(q); if (m) { m.atk = true; m.spd *= ATK.spd; this.atkT = ATK.gap; } else { this.atkQ.unshift(q); this.atkT = 0.2; } } }
-      if (this.bots) { this.botT -= dt; if (this.botT <= 0) { this.botT = botGap(this.wave); if (room && !this.queue.length) this.spawn(this.botEntry()); } }
+      // 12-11: 스트리머 모드는 시청자 줄이 있어도 봇이 느리게 섞여 나옴 (줄이 안 비는 후반에 봇이 사라지던 문제)
+      if (this.bots) { this.botT -= dt; if (this.botT <= 0) { const busy = this.queue.length > 0; this.botT = botGap(this.wave) * (busy ? 1.5 : 1); if (room && (!busy || this.mode === "streamer")) this.spawn(this.botEntry()); } }
     }
     // 자동 포탑
     const tw = this.lv("tower"); if (tw) { this.towerT += dt; const gap = [14, 9, 6][tw - 1]; if (this.towerT >= gap) { this.towerT = 0; const t = this.nearest(); if (t) this.kill(t, "tower"); } }
