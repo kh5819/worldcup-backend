@@ -5,6 +5,7 @@
 // 방송 진단소를 만들면 admin 「📺 스트리머」 기록(platform "nunchi")
 // DB: nc_results · nc_broadcasts · nc_bc_entries · nc_bc_predictions · nc_crowd (sql/nc_tables_20261120.sql)
 // =========================
+import { addPublicList } from "./public-rooms.js";
 import { attachStreamerScores } from "./bc-streamer-score.js";
 import * as C from "./nc-core.js";
 import { KAKAO, MAJOR, DEAL_ITEMS, TRUST_AI, NAMES, LIE_CASES } from "./nc-data.js";
@@ -448,3 +449,7 @@ export function registerNunchi(io, supabaseAdmin, app, { getOptionalUser } = {})
   app.get("/nc/bc/:id", async (req, res) => { try { const b = await loadBc(req.params.id); if (!b) return res.status(404).json({ ok: false, error: "BC_NOT_FOUND" }); await bcFinalize(b); res.json({ ok: true, stats: bcGet(b) }); } catch (e) { res.status(500).json({ ok: false, error: "INTERNAL" }); } });
 }
 export const _ncTest = { SESS, BC, ROOMS, CROWD };
+// 공개방 (게임천국 "지금 열린 공개 방") — 방장이 🌐 버튼으로 켠 대기 방만, 8명 미만
+const pubHost = (r, uid) => r.hostKey === "g:" + uid || r.hostKey === "u:" + uid;
+addPublicList("nunchi", () => { const out = []; for (const r of ROOMS.values()) { if (!r.isPublic || r.phase !== "lobby" || r.players.size >= 8) continue; out.push({ code: r.code, host: r.hostNick || "", n: r.players.size, max: 8 }); } return out; },
+  { lobbyOf: (uid) => { for (const r of ROOMS.values()) if (r.phase === "lobby" && pubHost(r, uid)) return r; return null; } });

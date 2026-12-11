@@ -348,5 +348,5 @@ export function registerGun(io, supabaseAdmin) {
     });
   });
 }
-addPublicList("gun", () => { const out = []; for (const r of rooms.values()) { if (!r.isPublic || r.status === "ended") continue; const n = humans(r).length; if (n >= cap(r)) continue; out.push({ code: r.inviteCode, host: r.players.get(r.hostUserId)?.name || "", n, max: cap(r), game: r.opts.mode, playing: playing(r) }); } return out; });
+addPublicList("gun", () => { const out = []; for (const r of rooms.values()) { if (!r.isPublic || r.status === "ended") continue; const n = humans(r).length; if (n >= cap(r)) continue; out.push({ code: r.inviteCode, host: r.players.get(r.hostUserId)?.name || "", n, max: cap(r), mode: r.opts.mode, playing: playing(r) }); } return out; });
 export const _gunTest = { rooms, invites, userRoom, GN };

@@ -6,6 +6,7 @@
 // · 결과는 숫자·아이디만 저장 (글자는 화면이 한국어·日本語·English로)
 // DB: fr_results · fr_broadcasts · fr_bc_entries · fr_bc_predictions (sql/fear_tables_20261203.sql)
 // =========================
+import { addPublicList } from "./public-rooms.js";
 import { attachStreamerScores } from "./bc-streamer-score.js";
 import * as C from "./fear-core.js";
 import { memberProfile, sanitizeProfile, sanitizePrefs, resultId, userKey, device } from "./iq.js";
@@ -287,3 +288,6 @@ export function registerFear(io, supabaseAdmin, app, { getOptionalUser } = {}) {
   app.get("/fr/bc/:id", async (req, res) => { try { const b = await loadBc(req.params.id); if (!b) return res.status(404).json({ ok: false, error: "BC_NOT_FOUND" }); await bcFinalize(b); res.json({ ok: true, stats: bcGet(b) }); } catch { res.status(500).json({ ok: false, error: "INTERNAL" }); } });
 }
 export const _frTest = { SESS, BC, GRP };
+// 공개방 (게임천국 "지금 열린 공개 방") — 방장이 🌐 버튼으로 켠 대기 모임만
+addPublicList("fear", () => { const out = []; for (const g of GRP.values()) { if (!g.isPublic || g.state !== "lobby" || g.members.size >= GRP_MAX) continue; out.push({ code: g.code, host: g.members.get(g.host)?.nick || "", n: g.members.size, max: GRP_MAX }); } return out; },
+  { lobbyOf: (uid) => { for (const g of GRP.values()) if (g.state === "lobby" && (g.host === "g:" + uid || g.host === "u:" + uid)) return g; return null; } });

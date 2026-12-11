@@ -6,6 +6,7 @@
 // - 방송 진단소를 만들면 admin 「📺 스트리머」 기록(platform "bungeo")
 // DB: bb_results · bb_broadcasts · bb_bc_entries · bb_bc_predictions (sql/bb_tables_20261120.sql, RLS 켬·정책 0)
 // =========================
+import { addPublicList } from "./public-rooms.js";
 import { attachStreamerScores } from "./bc-streamer-score.js";
 import * as C from "./bb-core.js";
 import { MENUS, BAKE_SEC } from "./bb-data.js";
@@ -382,3 +383,7 @@ export function registerBungeo(io, supabaseAdmin, app, { getOptionalUser } = {})
   });
 }
 export const _bbTest = { SESS, BC, ROOMS };
+// 공개방 (게임천국 "지금 열린 공개 방") — 방장이 🌐 버튼으로 켠 대기 방만, 8명 미만
+const pubHost = (r, uid) => r.hostKey === "g:" + uid || r.hostKey === "u:" + uid;
+addPublicList("bungeo", () => { const out = []; for (const r of ROOMS.values()) { if (!r.isPublic || r.phase !== "lobby" || r.players.size >= 8) continue; out.push({ code: r.code, host: r.hostNick || "", n: r.players.size, max: 8 }); } return out; },
+  { lobbyOf: (uid) => { for (const r of ROOMS.values()) if (r.phase === "lobby" && pubHost(r, uid)) return r; return null; } });

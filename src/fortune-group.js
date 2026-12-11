@@ -3,6 +3,7 @@
 // · 방 코드로 모여서 같은 미니게임 5개를 동시에 → 점수가 오면 모두에게 진행 상황 → 다 끝나면 결과
 // · 서버 메모리만 (DB 없음). 운세 계산은 화면이 함 (방 씨앗 + 사람 id → 모두 같은 운세)
 // =========================
+import { addPublicList } from "./public-rooms.js";
 const MAX = 8, GAMES = 5, ROOM_TTL = 40 * 60_000, PLAY_LIMIT = 6 * 60_000;
 const rooms = new Map();
 const now = () => Date.now();
@@ -77,3 +78,6 @@ export function registerFortuneGroup(io) {
     socket.on("disconnect", () => leave(false));
   });
 }
+// 공개방 (게임천국 "지금 열린 공개 방") — 방장이 🌐 버튼으로 켠 대기 방만
+addPublicList("fortune", () => { const out = []; for (const r of rooms.values()) { if (!r.isPublic || r.state !== "lobby") continue; const on = r.players.filter(p => p.on !== false); if (on.length >= MAX) continue; out.push({ code: r.code, host: r.players.find(p => p.id === r.host)?.name || "", n: on.length, max: MAX }); } return out; },
+  { lobbyOf: (uid) => { const id = String(uid).slice(0, 80); for (const r of rooms.values()) if (r.state === "lobby" && r.host === id) return r; return null; } });

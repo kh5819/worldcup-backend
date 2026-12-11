@@ -6,6 +6,7 @@
 // · 판 중 끊김: 12초 안에 돌아오면 그대로(같은 화면이 다시 붙을 때), 새로고침하면 판이 없어져 탈락
 // =========================
 import { cleanWord, LANGS } from "./cm-core.js";
+import { addPublicList } from "./public-rooms.js";
 import { typedNick } from "./nick-pref.js";
 
 const rooms = new Map(), invites = new Map(), userRoom = new Map();
@@ -236,3 +237,6 @@ export function registerChatMonBattle(io, supa) {
   });
 }
 export const _cmbTest = { rooms, invites, userRoom, CMB };
+// 공개방 (게임천국 "지금 열린 공개 방") — 방장이 🌐 버튼으로 켠 대기 방만
+addPublicList("chatmon", () => { const out = []; for (const r of rooms.values()) { if (!r.isPublic || r.status !== "lobby") continue; const n = r.players.size; if (n >= r.max) continue; out.push({ code: r.code, host: r.players.get(r.hostId)?.name || "", n, max: r.max }); } return out; },
+  { lobbyOf: (uid) => { for (const r of rooms.values()) if (r.status === "lobby" && r.hostId === uid) return r; return null; } });
