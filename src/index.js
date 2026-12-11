@@ -94,7 +94,7 @@ import { registerChatMonBattle } from "./chatmon-battle.js";
 import { registerIsland } from "./island.js"; // 채팅 무인도 생존 투표 (2026-12-09, 시청자 !1~!4 투표·직업 제안, is:*)
 import { registerChatRelay, FORTUNE_ACCEPT, STOCK_ACCEPT } from "./chat-relay.js";
 import { registerFortuneGroup } from "./fortune-group.js";
-import { registerChatstockRank } from "./chatstock-rank.js"; // 채팅 주식시장 방송별 부자 랭킹 (chatstock_records) // 신년 운세 친구 대결 2~8명 (fo:grp:*, 메모리만) // 신년 운세 진단소(fo:*)·채팅 주식시장(sk:*) 채팅 전달 (2026-12-11)
+import { registerChatstockRank, SK_ACHS } from "./chatstock-rank.js"; // 채팅 주식시장 방송별 부자 랭킹 (chatstock_records) // 신년 운세 친구 대결 2~8명 (fo:grp:*, 메모리만) // 신년 운세 진단소(fo:*)·채팅 주식시장(sk:*) 채팅 전달 (2026-12-11)
 import { registerChatRace } from "./chatrace.js"; // 채팅 경주 (2026-12-09, 시청자 !참가 !달려 말 경주, cr:*) // 채팅 몬스터 습격 친구 대결 2~50명 (2026-12-05, cmb:*)
 import { setStreamLogger } from "./stream-log.js"; // 게임 스트리머 모드 켜면 admin 기록 (2026-11-22)
 import { registerTerritory } from "./territory.js"; // DUO TERRITORY 증강 땅따먹기 (2026-11-16)
@@ -11235,7 +11235,7 @@ registerIsland(io, { supabase: supabaseAdmin, whoAmI: _cmWhoAmI, linkChat: (o) =
 registerFortuneGroup(io); // 신년 운세 친구 대결 (2026-12-11)
 registerChatRelay(io, { linkChat: (o) => _dwLinkChat({ ...o, contentMode: "fortune" }), unlinkChat: (k) => _dwUnlinkChat(k) }, { prefix: "fo", mode: "fortune", accept: FORTUNE_ACCEPT, maxLen: 40, gapMs: 1500 }); // 신년 운세 진단소 스트리머 모드 (2026-12-11)
 const _skRank = registerChatstockRank(app, supabaseAdmin);
-registerChatRelay(io, { linkChat: (o) => _dwLinkChat({ ...o, contentMode: "chatstock" }), unlinkChat: (k) => _dwUnlinkChat(k), saveResult: _skRank.saveResult, whoAmI: _cmWhoAmI }, { prefix: "sk", mode: "chatstock", accept: STOCK_ACCEPT, maxLen: 30, gapMs: 700, perSec: 250 }); // 채팅 주식시장 (2026-12-11)
+registerChatRelay(io, { linkChat: (o) => _dwLinkChat({ ...o, contentMode: "chatstock" }), unlinkChat: (k) => _dwUnlinkChat(k), saveResult: _skRank.saveResult, profiles: _skRank.profiles, whoAmI: _cmWhoAmI }, { prefix: "sk", mode: "chatstock", accept: STOCK_ACCEPT, maxLen: 30, gapMs: 700, perSec: 250, donations: true, achs: SK_ACHS }); // 채팅 주식시장 (2026-12-11)
 registerChatRace(io, { supabase: supabaseAdmin, whoAmI: _cmWhoAmI, linkChat: (o) => _dwLinkChat({ ...o, contentMode: "chatrace" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 채팅 경주 (연결 키 "dw_cr_소켓", admin 기록 contentMode "chatrace")
 registerChatMonBattle(io, supabaseAdmin); // 채팅 몬스터 습격 친구 대결 (방 코드, 공격 몬스터 주고받기, 랭킹 없음)
 registerTerritory(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat(o), unlinkChat: (k) => _dwUnlinkChat(k) }); // DUO TERRITORY (스트리머 후원: 대전쟁과 같은 연결 함수, 키 "dw_tr_코드")

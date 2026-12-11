@@ -5,16 +5,43 @@
 // · GET /chatstock/top?p=chzzk&ch=채널ID → 그 방송 명예의 전당 (한 판 최고 부자 10 · 1등 많이 한 사람 10)
 // =========================
 const PLATS = new Set(["chzzk", "cime", "soop"]);
+// 12-11 3차: 업적 (화면이 판 끝에 계산해 보냄, 여기 있는 것만 받음)
+export const SK_ACHS = new Set(["win", "x3", "comeback", "shortk", "levsurv", "rich100k", "lambo", "space", "jackpot", "oracle", "ttasang", "team", "tug3"]);
+const TV = "chatstock_viewers";
 export function registerChatstockRank(app, db) {
-  let tableMissing = false;
+  let tableMissing = false, vMissing = false;
   const cache = new Map(); // key → {at, data}
-  async function saveResult({ platform, channelId, channelNick, minutes, players, rows }) {
+  // 시청자 누적 (판 수·1등·최고·누적 수익·업적) — 읽고 합쳐서 씀. 표가 없으면 조용히 끔
+  async function saveViewers(platform, channelId, list) {
+    if (vMissing || !list?.length) return false;
+    try {
+      const ids = list.map(r => r.id);
+      const { data, error } = await db.from(TV).select("viewer_id,games,wins,best_worth,best_pct,profit_sum,ach").eq("platform", platform).eq("channel_id", channelId).in("viewer_id", ids);
+      if (error) { if (/does not exist|relation|schema cache/i.test(error.message || "")) vMissing = true; return false; }
+      const old = new Map((data || []).map(r => [r.viewer_id, r]));
+      const up = list.map(r => { const o = old.get(r.id) || {}; const ach = [...new Set([...(Array.isArray(o.ach) ? o.ach : []), ...(r.ach || [])])].filter(a => SK_ACHS.has(a));
+        return { platform, channel_id: channelId, viewer_id: r.id, nickname: r.nick, games: (o.games || 0) + 1, wins: (o.wins || 0) + (r.rank === 1 ? 1 : 0), best_worth: Math.max(o.best_worth || 0, r.worth), best_pct: Math.max(Number(o.best_pct ?? -100), Math.round(r.pct * 10) / 10),
+          profit_sum: Math.max(-1e12, Math.min(1e12, Number(o.profit_sum || 0) + Math.round(r.worth - 10000))), ach, updated_at: new Date().toISOString() }; });
+      const { error: e2 } = await db.from(TV).upsert(up, { onConflict: "platform,channel_id,viewer_id" });
+      if (e2) { if (/does not exist|relation|schema cache/i.test(e2.message || "")) vMissing = true; console.warn("[chatstock] viewers", e2.message); return false; }
+      return true;
+    } catch (e) { console.warn("[chatstock] viewers", e?.message); return false; }
+  }
+  async function profiles(platform, channelId, ids) {
+    if (vMissing) return { ok: false, error: "NO_DB" };
+    const { data, error } = await db.from(TV).select("viewer_id,games,wins,best_worth,profit_sum,ach").eq("platform", platform).eq("channel_id", channelId).in("viewer_id", ids);
+    if (error) { if (/does not exist|relation|schema cache/i.test(error.message || "")) vMissing = true; return { ok: false, error: "NO_DB" }; }
+    const list = {}; for (const r of data || []) list[r.viewer_id] = { games: r.games, wins: r.wins, best: r.best_worth, profit: Number(r.profit_sum || 0), ach: Array.isArray(r.ach) ? r.ach : [] };
+    return { ok: true, list };
+  }
+  async function saveResult({ platform, channelId, channelNick, minutes, players, rows, everyone }) {
+    const vSaved = await saveViewers(platform, channelId, everyone || rows);
     if (tableMissing) return { ok: false, error: "NO_TABLE" };
     const ins = rows.map(r => ({ platform, channel_id: channelId, channel_nick: channelNick, viewer_id: r.id, viewer_nick: r.nick, worth: r.worth, pct: Math.round(r.pct * 10) / 10, rank: r.rank, players, minutes }));
     const { error } = await db.from("chatstock_records").insert(ins);
     if (error) { if (/does not exist|relation/i.test(error.message || "")) tableMissing = true; console.warn("[chatstock] save", error.message); return { ok: false, error: "DB" }; }
     cache.delete(platform + ":" + channelId);
-    return { ok: true };
+    return { ok: true, vSaved };
   }
   app.get("/chatstock/top", async (req, res) => {
     try {
@@ -32,5 +59,5 @@ export function registerChatstockRank(app, db) {
       res.json(out);
     } catch (e) { res.status(500).json({ ok: false }); }
   });
-  return { saveResult };
+  return { saveResult, profiles };
 }
