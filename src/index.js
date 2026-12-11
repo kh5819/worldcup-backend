@@ -83,6 +83,7 @@ import { registerRiftBattle } from "./rift-battle.js"; // 운명의 균열 덱 �
 import { registerBrick } from "./brk.js"; // DUO 증강 벽돌깨기 (2026-11-18)
 import { registerBaseball } from "./bsb.js"; // DUO 플듀 베이스볼 (2026-11-19)
 import { registerSurvival } from "./sva.js"; // DUO 증강 서바이벌 아레나 (2026-11-20)
+import { registerTrap } from "./tf.js"; // 함정 제작소 TRAP FACTORY (2026-12-11)
 import { registerAquarium } from "./aq.js"; // DUO 증강 물고기 키우기 (2026-11-21)
 import { registerSky } from "./sky.js"; // DUO 증강 공중전 (2026-11-21)
 import { registerGun } from "./gun.js"; // GUN ARENA 플랫폼 슈팅 2~8인 (2026-11-27)
@@ -11223,6 +11224,7 @@ registerRiftBattle(io, supabaseAdmin); // 운명의 균열 덱 배틀 1~50인 (r
 registerBrick(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat(o), unlinkChat: (k) => _dwUnlinkChat(k) }); // DUO 증강 벽돌깨기 (1~50인, 후원 키 "dw_bk_코드", admin 기록 contentMode "brick")
 registerBaseball(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat(o), unlinkChat: (k) => _dwUnlinkChat(k) }); // DUO 플듀 베이스볼 (홈런더비·투수VS타자·미니야구·보스레이드, 후원 키 "dw_bb_코드", admin 기록 contentMode "baseball")
 registerSurvival(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat(o), unlinkChat: (k) => _dwUnlinkChat(k) }); // DUO 증강 서바이벌 아레나 (협동·개인전·팀전, 후원 키 "dw_sv_코드", admin 기록 contentMode "survival")
+registerTrap(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat({ ...o, contentMode: "trap" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // 함정 제작소 TRAP FACTORY (방·라운드·물리 서버 권위, 소켓 tf:*, 채팅 연결 키 "dw_tf_코드", admin 기록 contentMode "trap")
 registerAquarium(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat({ ...o, contentMode: "fish" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // DUO 증강 물고기 키우기 (1~50인 수조, 후원 키 "dw_aq_코드", admin 기록 contentMode "fish")
 registerSky(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat({ ...o, contentMode: "sky" }), unlinkChat: (k) => _dwUnlinkChat(k) }); // DUO 증강 공중전 (1~50인 하늘, 후원 키 "dw_sk_코드")
 registerGun(io, supabaseAdmin); // GUN ARENA (2~8인 실시간 플랫폼 슈팅, 서버 60Hz 판정, DB 안 씀)
@@ -14903,7 +14905,7 @@ async function _cmWhoAmI(platform, accessToken) {
     return { channelId: String(channelId).slice(0, 100), nickname: String(c.channelName || c.nickname || "").slice(0, 30) || null };
   } catch { return null; }
 }
-const STREAMER_LOG_MODES = { fortune: "2027 신년 운세 진단소 스트리머 모드", chatstock: "채팅 주식시장 스트리머 모드", chatrace: "채팅 경주 스트리머 모드", island: "채팅 무인도 생존 스트리머 모드", chatmon: "채팅 몬스터 습격 스트리머 모드", zero: "격리구역: 제로 스트리머 모드", rift: "운명의 균열 스트리머 모드", duowars: "플듀 운빨 대전쟁 스트리머 모드", sky: "증강 공중전 스트리머 모드", slot: "증강 슬롯 타워 스트리머 모드", wordchain: "플듀 끝말잇기 스트리머 모드", territory: "증강 땅따먹기 스트리머 모드", flick: "증강 알까기 스트리머 모드", ttfe: "증강 2048 스트리머 모드", jelly: "증강 젤리 매치 스트리머 모드", brick: "증강 벽돌깨기 스트리머 모드", baseball: "플듀 베이스볼 스트리머 모드", survival: "증강 서바이벌 아레나 스트리머 모드", fish: "증강 물고기 키우기 스트리머 모드", draw: "그려봐 스트리머 모드", omok: "오목 스트리머 모드", lifebc: "인생 방송국 스트리머 모드", lifebc_don: "인생 방송국 후원 방송 모드", mafia: "플듀 마피아 스트리머 모드", ptest: "심리테스트 시청자 참여", bingo: "빙고 시청자 참여", raising: "플듀 키우기 스트리머 모드" };
+const STREAMER_LOG_MODES = { trap: "함정 제작소 스트리머 모드", fortune: "2027 신년 운세 진단소 스트리머 모드", chatstock: "채팅 주식시장 스트리머 모드", chatrace: "채팅 경주 스트리머 모드", island: "채팅 무인도 생존 스트리머 모드", chatmon: "채팅 몬스터 습격 스트리머 모드", zero: "격리구역: 제로 스트리머 모드", rift: "운명의 균열 스트리머 모드", duowars: "플듀 운빨 대전쟁 스트리머 모드", sky: "증강 공중전 스트리머 모드", slot: "증강 슬롯 타워 스트리머 모드", wordchain: "플듀 끝말잇기 스트리머 모드", territory: "증강 땅따먹기 스트리머 모드", flick: "증강 알까기 스트리머 모드", ttfe: "증강 2048 스트리머 모드", jelly: "증강 젤리 매치 스트리머 모드", brick: "증강 벽돌깨기 스트리머 모드", baseball: "플듀 베이스볼 스트리머 모드", survival: "증강 서바이벌 아레나 스트리머 모드", fish: "증강 물고기 키우기 스트리머 모드", draw: "그려봐 스트리머 모드", omok: "오목 스트리머 모드", lifebc: "인생 방송국 스트리머 모드", lifebc_don: "인생 방송국 후원 방송 모드", mafia: "플듀 마피아 스트리머 모드", ptest: "심리테스트 시청자 참여", bingo: "빙고 시청자 참여", raising: "플듀 키우기 스트리머 모드" };
 async function _logStreamerChat({ platform, channelId, nickname, contentId, roomCode, hostUserId, hostNick, contentMode }) {
   try {
     if (!platform || !channelId) return; // 식별자 없으면 기록 안 함
