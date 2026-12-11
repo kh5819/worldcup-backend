@@ -35,7 +35,7 @@ export const cmdKey = (c) => (c.t === "v" ? "v" + c.n : c.t === "job" ? "job:" +
 // ===== 사건 카드 =====
 // 선택지: { t:이름, d:설명, need:{자원:수}, p:성공 확률, ok:{효과}, no:{실패 효과}, okT, noT }
 // 효과 키: hp 체력 · hun 배부름 · thi 수분 · mind 정신력 · food 음식 · water 물 · wood 나무 · med 약 · tool 도구 · shel 쉼터 · fire 불(턴) · raft 뗏목
-const C = (k, txt, opts, o = {}) => ({ k, txt, opts, when: o.when || TIMES, min: o.min || 1, cond: o.cond || null, w: o.w || 1, place: o.place || "", chain: o.chain || "", boss: o.boss || "", boss2: o.boss2 || "" });
+const C = (k, txt, opts, o = {}) => ({ k, txt, opts, when: o.when || TIMES, min: o.min || 1, cond: o.cond || null, w: o.w || 1, place: o.place || "", chain: o.chain || "", boss: o.boss || "", boss2: o.boss2 || "", end: !!o.end });
 // 12-10 섬 탐험: 날이 지나면 장소가 하나씩 열리고, 장소마다 사건이 따로 있음 (탐험가 정찰로 미리 열 수도)
 export const PLACES = [
   { k: "beach", ico: "🏖️", name: "해변", day: 1 }, { k: "jungle", ico: "🌴", name: "정글", day: 2 }, { k: "falls", ico: "💧", name: "폭포", day: 3 },
@@ -50,6 +50,50 @@ export const PETS = {
 export const BOSSES = { tsunami: { ico: "🌊", name: "쓰나미" }, pirates: { ico: "🏴‍☠️", name: "해적" }, typhoon: { ico: "🌀", name: "태풍" } };
 export const BOSS_DAY = 5;
 const BOSS_PRIZE = { raft: 20, mind: 15, med: 1 };
+// ===== 12-11 4차: 날씨·계절 · 섬 기지 · 이야기 퀘스트·엔딩 · 후원 보급품 · 스트리머 특권 카드 · 시청자 공로 점수 =====
+// 날씨: 3일째부터 1~3일씩 바뀜. 계절(여름 1~7일 · 가을 8~14일 · 겨울 15일~)마다 잘 나오는 날씨가 다름
+export const WEATHER = {
+  sunny: { ico: "☀️", name: "맑음", desc: "턴마다 정신력 +1" },
+  heat: { ico: "🥵", name: "폭염", desc: "목이 더 빨리 말라요 (수분 −5)" },
+  rain: { ico: "🌧️", name: "장마", desc: "아침마다 물 +1 · 불이 빨리 꺼짐" },
+  cold: { ico: "❄️", name: "한파", desc: "불 없는 밤 더 추움 · 배가 더 고픔" },
+  fog: { ico: "🌫️", name: "안개", desc: "모든 선택 성공률 −8% (망루 있으면 괜찮아요)" },
+};
+export const SEASONS = [{ k: "summer", ico: "🌞", name: "여름", from: 1 }, { k: "autumn", ico: "🍁", name: "가을", from: 8 }, { k: "winter", ico: "⛄", name: "겨울", from: 15 }];
+const WX_ODDS = { summer: { sunny: 3, heat: 3, rain: 3, fog: 1 }, autumn: { sunny: 3, rain: 2, fog: 3, cold: 1 }, winter: { sunny: 2, cold: 4, fog: 2, rain: 1 } };
+export const seasonOf = (day) => (day >= 15 ? SEASONS[2] : day >= 8 ? SEASONS[1] : SEASONS[0]);
+// 섬 기지: 「🏗️ 기지 짓기」 카드에서 하나씩 지음 (지으면 계속 도움)
+export const BUILD = {
+  well: { ico: "🪣", name: "우물", need: { wood: 2 }, desc: "아침마다 물 +1" },
+  garden: { ico: "🌱", name: "텃밭", need: { wood: 2 }, desc: "밤마다 음식 +1 (장마엔 +2)" },
+  hut: { ico: "🛖", name: "오두막", need: { wood: 3 }, desc: "턴마다 정신력 +1 · 밤 추위 −1" },
+  tower: { ico: "🗼", name: "망루", need: { wood: 3, tool: 1 }, desc: "모든 선택 성공률 +5% · 안개 무시" },
+  fence: { ico: "🪵", name: "울타리", need: { wood: 3 }, desc: "보스 사건 성공률 +12% · 밤 추위 −1" },
+  beacon: { ico: "🏮", name: "구조 신호탑", need: { wood: 4, tool: 1 }, desc: "아침마다 구조 신호 +2" },
+};
+export const BUILD_ORDER = ["well", "garden", "hut", "tower", "fence", "beacon"];
+// 엔딩: 사망 말고 6가지
+export const ENDINGS = {
+  raft: { ico: "🛶", name: "뗏목 탈출" }, pirate: { ico: "🏴‍☠️", name: "해적선 밀항" }, rescue: { ico: "🚢", name: "구조선 구조" },
+  secret: { ico: "🗝️", name: "보물섬의 비밀 통로" }, village: { ico: "🏘️", name: "섬마을 정착" }, king: { ico: "👑", name: "화산 신전의 왕" },
+};
+export const SIGNAL_GOAL = 8, MAP_GOAL = 3;
+// 후원 보급품: 원 단위 금액 → 등급 (서버가 플랫폼 후원을 원으로 바꿔 등급만 넘김)
+export const DON_TIERS = [
+  { min: 1000, ico: "📦", name: "작은 보급품", fx: { food: 1, water: 1, mind: 5 } },
+  { min: 5000, ico: "🎁", name: "보급 상자", fx: { food: 2, water: 2, med: 1, mind: 8 } },
+  { min: 10000, ico: "🪂", name: "낙하산 보급", fx: { food: 3, water: 3, med: 2, wood: 3, hp: 15, mind: 10 } },
+  { min: 50000, ico: "🚁", name: "헬기 대형 보급", fx: { food: 5, water: 5, med: 3, wood: 5, tool: 1, hp: 30, mind: 20, raft: 15 } },
+];
+export const donTier = (krw) => { const n = Number(krw); if (!Number.isFinite(n)) return 0; let t = 0; DON_TIERS.forEach((d, i) => { if (n >= d.min) t = i + 1; }); return t; };
+export const DON_MAX = 40; // 한 판 보급품 최대 (넘으면 고맙다는 말만)
+// 스트리머 특권 카드 (한 판에 하나씩, 투표 중에만)
+export const PERKS = {
+  veto: { ico: "🙅", name: "거부권", desc: "이번 투표 1등 대신 2등을 실행" },
+  luck: { ico: "🍀", name: "행운", desc: "이번 선택 성공률 +30%" },
+  aid: { ico: "🚑", name: "긴급 구호", desc: "체력 +25 · 배부름·수분 +20 · 정신력 +10" },
+};
+
 const O = (t, d, ok, o = {}) => ({ t, d, ok, p: o.p ?? 1, no: o.no || {}, need: o.need || {}, okT: o.okT || "", noT: o.noT || "" });
 export const CARDS = [
   C("beach", "파도에 떠밀려 온 나무 상자가 해변에 걸려 있어요.", [
@@ -296,7 +340,7 @@ export const CARDS = [
     O("맞서 싸우기", "아주 위험!", { tool: 1, food: 3 }, { p: 0.4, no: { hp: -30 }, okT: "해적들이 도망갔어요! 칼을 주웠어요!", noT: "크게 다쳤어요…" }),
   ], { when: [], boss: "pirates", chain: "pirates2" }),
   C("pirates2", "🏴‍☠️ 해적들이 떠나려고 해요. 마지막 기회!", [
-    O("배에 몰래 타기", "성공하면 탈출!", { escape: 1 }, { p: 0.25, no: { hp: -20, mind: -10 }, okT: "🎉 해적선 짐칸에 숨어 섬을 빠져나왔어요!", noT: "들켜서 바다에 던져졌어요!" }),
+    O("배에 몰래 타기", "성공하면 탈출!", { escape: 1, end: "pirate" }, { p: 0.25, no: { hp: -20, mind: -10 }, okT: "🎉 해적선 짐칸에 숨어 섬을 빠져나왔어요!", noT: "들켜서 바다에 던져졌어요!" }),
     O("보물 훔치기", "운", { med: 2, food: 2, tool: 1 }, { p: 0.5, no: { hp: -18 }, okT: "보물 상자를 들고 튀었어요!", noT: "붙잡혀 혼났어요…" }),
     O("지도 빼앗기", "뗏목 +35", { raft: 35 }, { p: 0.6, no: { hp: -12 }, okT: "육지로 가는 지도를 손에 넣었어요!", noT: "지도가 찢어졌어요…" }),
     O("손 흔들어 보내기", "정신력 +6", { mind: 6 }, { okT: "다신 오지 마…" }),
@@ -313,6 +357,56 @@ export const CARDS = [
     O("꼭 붙어 버티기", "정신력 승부", { mind: 15 }, { p: 0.6, no: { hp: -20, mind: -10 }, okT: "태풍이 지나갔어요! 살았다!", noT: "밤새 무서웠어요…" }),
     O("날아온 물건 줍기", "나무 +4, 도구 +1", { wood: 4, tool: 1 }, { p: 0.6, no: { hp: -15 }, okT: "태풍이 재료를 잔뜩 몰고 왔어요!", noT: "날아온 판자에 맞았어요!" }),
   ], { when: [], boss2: "typhoon" }),
+  // ===== 12-11 4차 카드: 기지 · 퀘스트 · 엔딩 =====
+  C("build", "🏗️ 오늘은 기지를 넓힐 기회! 무엇을 지을까요?", [
+    O("나무 모으기", "나무 +2 (다음에 짓기)", { wood: 2 }, { okT: "다음 공사를 위해 나무를 쌓아 뒀어요." }),
+  ], { when: ["am", "pm"], min: 2, cond: (g) => BUILD_ORDER.some(k => !g.base.includes(k)) && g.s.wood >= 2, w: 3 }),
+  C("letter", "🍾 코르크로 꽉 막힌 오래된 병이 떠밀려 왔어요. 안에 누런 종이가!", [
+    O("편지 펼쳐 보기", "🗺️ 지도 조각일지도?", { map: 1, mind: 6 }, { okT: "낡은 보물 지도의 한 조각이에요! (1/3)" }),
+    O("병에 물 담기", "물 +2", { water: 2 }, { okT: "튼튼한 물병이 생겼어요." }),
+    O("구조 편지 써서 띄우기", "구조 신호 +3", { signal: 3, mind: 5 }, { okT: "누군가 읽어 주길…" }),
+  ], { when: ["am", "pm"], min: 2, cond: (g) => g.q.map === 0, w: 1.4 }),
+  C("map2", "🗺️ 지도 조각에 그려진 폭포 뒤쪽… 뭔가 반짝여요!", [
+    O("폭포 뒤로 들어가기", "미끄러우면 다쳐요", { map: 1 }, { p: 0.7, no: { hp: -12 }, okT: "바위 틈에서 두 번째 지도 조각! (2/3)", noT: "미끄러져 물에 빠졌어요." }),
+    O("밧줄 걸고 들어가기", "나무 1", { map: 1 }, { need: { wood: 1 }, okT: "안전하게 두 번째 조각을 찾았어요! (2/3)" }),
+    O("다음에 오기", "정신력 +5", { mind: 5 }, { okT: "오늘은 쉬어요." }),
+  ], { when: ["am", "pm"], place: "falls", cond: (g) => g.q.map === 1, w: 2 }),
+  C("map3", "🗺️ 동굴 벽에 지도와 같은 무늬가 새겨져 있어요!", [
+    O("무늬 따라 파 보기", "도구가 있으면 쉬워요", { map: 1 }, { p: 0.65, no: { hp: -10, mind: -5 }, okT: "마지막 지도 조각! 보물 위치가 보여요! (3/3)", noT: "돌이 무너졌어요!" }),
+    O("횃불 들고 천천히", "불 필요", { map: 1, mind: 5 }, { need: { fire: 1 }, okT: "불빛에 숨은 조각이 드러났어요! (3/3)" }),
+    O("무서워서 나가기", "정신력 −3", { mind: -3 }, { okT: "다음에 다시 와요…" }),
+  ], { when: ["am", "pm"], place: "cave", cond: (g) => g.q.map === 2, w: 2 }),
+  C("treasure", "🗝️ 지도가 가리킨 곳에 오래된 문이 있어요. 바다로 이어진 비밀 통로!", [
+    O("비밀 통로로 탈출", "성공하면 보물섬 엔딩", { escape: 1, end: "secret" }, { p: 0.7, no: { hp: -20, mind: -10 }, okT: "🎉 통로 끝에 작은 배와 금화가! 보물을 싣고 섬을 떠났어요!", noT: "물이 차올라 겨우 빠져나왔어요…" }),
+    O("보물만 챙기기", "음식·약·뗏목", { food: 3, med: 2, raft: 30 }, { okT: "금화 대신 쓸모 있는 것들을 챙겼어요." }),
+  ], { when: ["am", "pm"], cond: (g) => g.q.map >= MAP_GOAL && !g.q.trDone, w: 3, end: 1 }),
+  C("smoke", "💨 높은 바위에 올라가면 멀리서도 보일 것 같아요.", [
+    O("연기 신호 올리기", "불 필요 → 구조 신호 +3", { signal: 3 }, { need: { fire: 1 }, okT: "검은 연기가 하늘 높이 올라가요!" }),
+    O("돌로 SOS 쓰기", "구조 신호 +2", { signal: 2, hun: -6 }, { okT: "모래밭에 커다란 SOS!" }),
+    O("거울로 반짝반짝", "운 좋으면 +4", { signal: 4 }, { p: 0.5, no: { mind: -4 }, okT: "멀리서 뭔가 반짝 대답했어요!", noT: "구름이 해를 가렸어요." }),
+  ], { when: ["am", "pm"], min: 3, w: 1.4 }),
+  C("rescue", "🚢 수평선에 배가 보여요! 구조 신호를 보고 온 걸까요?", [
+    O("불 크게 피우기", "나무 2 → 구조 엔딩", { escape: 1, end: "rescue" }, { need: { wood: 2 }, p: 0.8, no: { mind: -15 }, okT: "🎉 배가 방향을 틀었어요! 구조됐어요!", noT: "배가 그냥 지나갔어요…" }),
+    O("헤엄쳐서 다가가기", "위험!", { escape: 1, end: "rescue" }, { p: 0.4, no: { hp: -25 }, okT: "🎉 선원이 밧줄을 던져 줬어요! 구조 성공!", noT: "파도에 휩쓸려 돌아왔어요…" }),
+    O("옷 흔들며 소리치기", "운", { escape: 1, end: "rescue" }, { p: 0.5, no: { mind: -10, signal: -4 }, okT: "🎉 망원경으로 우리를 봤대요! 구조 성공!", noT: "못 봤나 봐요…" }),
+  ], { cond: (g) => g.q.signal >= SIGNAL_GOAL, w: 3, end: 1 }),
+  C("stranger", "🧔 섬 반대편에서 다른 조난자가 걸어와요!", [
+    O("동료로 받아들이기", "정신력 크게 + · 음식을 나눠 먹어요", { friend: 1, mind: 20, food: -1 }, { okT: "\"고마워요! 같이 살아남아요!\"" }),
+    O("물건만 바꾸기", "음식 1 → 도구 +1", { tool: 1 }, { need: { food: 1 }, okT: "칼을 받았어요." }),
+    O("경계하며 지켜보기", "정신력 −5", { mind: -5 }, { okT: "그는 다시 숲으로 사라졌어요." }),
+  ], { when: ["am", "pm"], min: 4, cond: (g) => !g.q.friend && !g.q.strangerSeen, w: 1.3 }),
+  C("idol", "🗿 동굴 깊은 곳 제단에 황금 우상이 놓여 있어요.", [
+    O("우상 가져가기", "저주일까 보물일까", { idol: 1 }, { p: 0.55, no: { hp: -15, mind: -10 }, okT: "묵직한 황금 우상! 화산 쪽을 가리키는 것 같아요.", noT: "함정이 발동했어요! 우상은 놓쳤어요." }),
+    O("절만 하고 나오기", "정신력 +10", { mind: 10 }, { okT: "마음이 편안해졌어요." }),
+  ], { when: ["am", "pm"], place: "cave", min: 4, cond: (g) => !g.q.idol, w: 1.2 }),
+  C("temple", "🌋 화산 꼭대기에 우상을 놓을 자리가 있는 신전이 있어요!", [
+    O("우상을 바치기", "성공하면 왕 엔딩", { escape: 1, end: "king" }, { p: 0.45, no: { hp: -30 }, okT: "🎉 신전이 빛나고 원주민들이 나타나 당신을 섬의 왕으로 모셨어요!", noT: "용암이 끓어올라 겨우 도망쳤어요!" }),
+    O("우상을 팔 거리로 남기기", "뗏목 +25", { raft: 25 }, { okT: "황금으로 뗏목을 튼튼하게 보강했어요." }),
+  ], { when: ["am", "pm"], place: "volcano", cond: (g) => g.q.idol && !g.q.tmDone && g.day >= 10, w: 2, end: 1 }),
+  C("village", "🏘️ 기지가 꽤 마을 같아졌어요. 동료가 \"여기서 살자\"고 해요.", [
+    O("섬에 정착하기", "섬마을 엔딩", { escape: 1, end: "village" }, { p: 0.9, no: { mind: -10 }, okT: "🎉 오늘부터 여기가 우리 마을! 섬마을 정착 엔딩!", noT: "아직은 집이 그리워요…" }),
+    O("조금 더 지내 보기", "정신력 +10", { mind: 10 }, { okT: "천천히 결정해요." }),
+  ], { cond: (g) => g.base.length >= 4 && g.q.friend && g.day >= 9, w: 3, end: 1 }),
 ];
 export const CARD = Object.fromEntries(CARDS.map(c => [c.k, c]));
 // 직업 제안 (5번 선택지) — 직업마다 2~3개 중 하나
@@ -346,6 +440,8 @@ export class IslandGame {
     this.recent = []; this.last = null; this.log = []; this.voters = new Set(); this.hist = [];
     this.soloJob = JOBS[job] ? job : null;
     this.places = ["beach"]; this.placeLog = []; this.pets = []; this.petLog = []; this.chain = ""; this.bossDays = []; this.bosses = []; this.bossS1 = false;
+    this.wx = "sunny"; this.wxUntil = 3; this.wxLog = []; this.base = []; this.baseLog = []; this.q = { map: 0, signal: 0, idol: false, friend: false }; this.ending = "";
+    this.perks = { veto: 1, luck: 1, aid: 1 }; this.vetoOn = false; this.luckOn = false; this.dons = []; this.pts = new Map();
     this._deal();
   }
   get day() { return Math.floor(this.turn / PER_DAY) + 1; }
@@ -358,7 +454,8 @@ export class IslandGame {
   }
   _deal() {
     const time = this.time, day = this.day;
-    if (time === "am") while (this._unlockPlace()) {}
+    if (time === "am") { while (this._unlockPlace()) {} this._weather(); }
+    this.vetoOn = false; this.luckOn = false;
     let card = null;
     if (this.chain) { card = CARD[this.chain]; this.chain = ""; }
     else if (time === "am" && day % BOSS_DAY === 0 && !this.bossDays.includes(day)) {
@@ -366,9 +463,11 @@ export class IslandGame {
       card = CARD[list[Math.floor(this.rng() * list.length)]];
     }
     const pool = CARDS.filter(c => c.when.includes(time) && day >= c.min && (!c.cond || c.cond(this)) && (!c.place || this.places.includes(c.place)) && !this.recent.includes(c.k));
-    const forced = pool.find(c => c.k === "escape");
-    if (!card) card = forced && this.rng() < 0.6 ? forced : null;
+    const ends = pool.filter(c => c.k === "escape" || c.end);
+    if (!card && ends.length && this.rng() < 0.6) card = ends[Math.floor(this.rng() * ends.length)];
     if (!card) { const tot = pool.reduce((a, c) => a + c.w, 0); let r = this.rng() * tot; for (const c of pool) { r -= c.w; if (r <= 0) { card = c; break; } } card = card || pool[0] || CARDS[0]; }
+    if (card.k === "build") card = { ...card, opts: this._buildOpts() };
+    if (card.k === "stranger") this.q.strangerSeen = true;
     this.card = card; this.recent.push(card.k); if (this.recent.length > 9) this.recent.shift();
     this.votes = new Map(); this.prop = null; this.phase = "vote"; this.last = null;
     if (this.mode === "solo" && this.soloJob && (this.propUsed.get("me") || -1) < day) this._mkProp("me", this.soloJob, this.nick, true);
@@ -412,16 +511,23 @@ export class IslandGame {
     const okIdx = opts.map((o, i) => i).filter(i => this.can(opts[i]));
     let best = -1, cand = [];
     for (const i of okIdx) { if (t[i] > best) { best = t[i]; cand = [i]; } else if (t[i] === best) cand.push(i); }
-    const pickI = cand.length ? cand[Math.floor(this.rng() * cand.length)] : 0;
+    let pickI = cand.length ? cand[Math.floor(this.rng() * cand.length)] : 0;
+    let vetoed = -1;
+    if (this.vetoOn && okIdx.length > 1) { vetoed = pickI; const rest = okIdx.filter(i => i !== pickI); let b2 = -1, c2 = []; for (const i of rest) { if (t[i] > b2) { b2 = t[i]; c2 = [i]; } else if (t[i] === b2) c2.push(i); } pickI = c2[Math.floor(this.rng() * c2.length)]; }
+    this.vetoOn = false;
     const opt = opts[pickI], blocked = opts.map((o, i) => (!this.can(o) && t[i] > 0 ? i : -1)).filter(i => i >= 0);
     // 실행
     for (const k in opt.need) if (k !== "fire") this.s[k] -= opt.need[k];
-    const toolBonus = (opt.job ? 0.05 : 0) + this.s.tool * 0.04;
-    const success = opt.p >= 1 || this.rng() < Math.min(0.95, opt.p + toolBonus);
+    const isBoss = !!(this.card.boss || this.card.boss2), tower = this.base.includes("tower");
+    const toolBonus = (opt.job ? 0.05 : 0) + this.s.tool * 0.04 + (tower ? 0.05 : 0) + (this.wx === "fog" && !tower ? -0.08 : 0) + (isBoss && this.base.includes("fence") ? 0.12 : 0) + (this.luckOn ? 0.3 : 0);
+    const lucky = this.luckOn; this.luckOn = false;
+    const success = opt.p >= 1 || this.rng() < Math.min(0.97, Math.max(0.03, opt.p + toolBonus));
     const fx = success ? opt.ok : opt.no, before = { ...this.s };
     this._apply(fx, success);
-    if (fx.escape && success) { this.escaped = true; }
-    const res = { turn: this.turn, day: this.day, time: this.time, card: this.card.k, idx: pickI, opt, success, txt: success ? opt.okT : opt.noT, tally: t, votes: this.votes.size, blocked, delta: {} };
+    if (fx.escape && success) { this.escaped = true; this.ending = fx.end || "raft"; }
+    if (this.card.k === "treasure") this.q.trDone = true; if (this.card.k === "temple") this.q.tmDone = true;
+    this._points(t, pickI, opt, success);
+    const res = { turn: this.turn, day: this.day, time: this.time, card: this.card.k, idx: pickI, opt, success, txt: success ? opt.okT : opt.noT, tally: t, votes: this.votes.size, blocked, delta: {}, vetoed, lucky, ending: this.ending };
     if (this.card.chain) { this.chain = this.card.chain; this.bossS1 = success; res.boss = 1; }
     else if (this.card.boss2) { const win = this.bossS1 && success; this.bosses.push({ k: this.card.boss2, ok: win, day: this.day }); res.boss = 2; res.bossWin = win; if (win) this._apply(BOSS_PRIZE, true); }
     // 턴 끝: 배고픔·목마름·밤 추위 (날이 갈수록 조금씩 더 힘들게)
@@ -439,6 +545,12 @@ export class IslandGame {
       let v = fx[k]; if (k === "escape") continue;
       if (k === "pet") { if (success && PETS[v] && !this.pets.includes(v) && this.pets.length < 4) { this.pets.push(v); this.petLog.push({ k: v, turn: this.turn }); } else if (success) s.mind = Math.min(STAT_MAX, s.mind + 5); continue; }
       if (k === "place") { if (success && !this._unlockPlace(true)) s.mind = Math.min(STAT_MAX, s.mind + 5); continue; }
+      if (k === "end") continue;
+      if (k === "build") { if (success && BUILD[v] && !this.base.includes(v)) { this.base.push(v); this.baseLog.push({ k: v, turn: this.turn }); } continue; }
+      if (k === "map") { this.q.map = Math.max(0, Math.min(MAP_GOAL, this.q.map + v)); continue; }
+      if (k === "signal") { this.q.signal = Math.max(0, Math.min(99, this.q.signal + v)); continue; }
+      if (k === "idol") { if (success) this.q.idol = true; continue; }
+      if (k === "friend") { if (success) this.q.friend = true; continue; }
       if (RES.includes(k) && v > 0 && success) v += Math.floor(s.tool / 2); // 도구가 있으면 더 많이 얻음
       if (k === "fire") s.fire = Math.max(0, s.fire + v);
       else if (k === "shel") s.shel = Math.max(0, Math.min(3, s.shel + v));
@@ -455,15 +567,74 @@ export class IslandGame {
     // 자동으로 먹고 마심
     if (s.hun < 55 && s.food > 0) { s.food--; s.hun = Math.min(STAT_MAX, s.hun + 32); }
     if (s.thi < 55 && s.water > 0) { s.water--; s.thi = Math.min(STAT_MAX, s.thi + 36); }
-    const P = this.pets;
+    const P = this.pets, B = this.base, wx = this.wx;
     if (P.includes("dog")) s.mind = Math.min(STAT_MAX, s.mind + 2);
+    if (B.includes("hut")) s.mind = Math.min(STAT_MAX, s.mind + 1);
+    if (this.q.friend) s.mind = Math.min(STAT_MAX, s.mind + 1);
+    if (wx === "sunny") s.mind = Math.min(STAT_MAX, s.mind + 1);
+    if (wx === "heat") s.thi = Math.max(0, s.thi - 5);
+    if (wx === "cold") s.hun = Math.max(0, s.hun - 3);
+    if (wx === "rain") s.mind = Math.max(0, s.mind - 1);
+    if (night && B.includes("garden")) s.food = Math.min(99, s.food + (wx === "rain" ? 2 : 1));
     if (night) { if (P.includes("monkey")) s.food = Math.min(99, s.food + 1); if (P.includes("crab")) s.wood = Math.min(99, s.wood + 1); if (P.includes("parrot")) s.raft = Math.min(150, s.raft + 3); }
-    if (night) { if (s.fire <= 0) s.hp -= Math.max(1, Math.round((7 - s.shel * 2 - (P.includes("dog") ? 2 : 0)) * hard)); else s.mind = Math.min(STAT_MAX, s.mind + 3); }
-    if (s.fire > 0) s.fire--;
+    if (night) { if (s.fire <= 0) s.hp -= Math.max(1, Math.round((7 - s.shel * 2 - (P.includes("dog") ? 2 : 0) - (B.includes("hut") ? 1 : 0) - (B.includes("fence") ? 1 : 0) + (wx === "cold" ? 3 : 0)) * hard)); else s.mind = Math.min(STAT_MAX, s.mind + 3); }
+    if (s.fire > 0) s.fire--; if (wx === "rain" && s.fire > 0 && this.time !== "night") s.fire--;
     if (s.hun <= 0) s.hp -= Math.round(12 * hard); if (s.thi <= 0) s.hp -= Math.round(15 * hard); if (s.mind <= 0) s.hp -= 8;
     if (s.hun >= 50 && s.thi >= 50 && s.mind >= 30) s.hp += 3 + s.shel;
     s.hp = Math.max(0, Math.min(STAT_MAX, s.hp));
   }
+  // ===== 12-11 4차 =====
+  _weather() {
+    const d = this.day; let am = 0;
+    if (d >= this.wxUntil) {
+      const odds = WX_ODDS[seasonOf(d).k], keys = Object.keys(odds), tot = keys.reduce((a, k) => a + odds[k], 0); let r = this.rng() * tot, pick = keys[0];
+      for (const k of keys) { r -= odds[k]; if (r <= 0) { pick = k; break; } }
+      this.wx = pick; this.wxUntil = d + 1 + Math.floor(this.rng() * 3); this.wxLog.push({ k: pick, day: d });
+    }
+    const s = this.s, B = this.base;
+    if (B.includes("well")) s.water = Math.min(99, s.water + 1);
+    if (this.wx === "rain") s.water = Math.min(99, s.water + 1);
+    if (B.includes("beacon")) this.q.signal = Math.min(99, this.q.signal + (this.wx === "fog" ? 1 : 2));
+    return am;
+  }
+  _buildOpts() {
+    const left = BUILD_ORDER.filter(k => !this.base.includes(k)), out = [];
+    // 쌀 수 있는 것 먼저, 최대 3개 + 「나무 모으기」
+    const sorted = left.map((k, i) => ({ k, i, ok: this.can({ need: BUILD[k].need }) })).sort((a, b) => (b.ok - a.ok) || (a.i - b.i)).slice(0, 3);
+    for (const { k } of sorted) { const b = BUILD[k]; out.push(O(b.name + " 짓기", b.desc, { build: k, mind: 6 }, { need: b.need, okT: b.ico + " " + b.name + " 완성!" })); }
+    out.push(CARD.build.opts[0]);
+    return out;
+  }
+  /** 시청자 공로 점수: 실행된 선택지에 투표 (성공 10 · 실패 4) · 다른 데 투표 1 · 직업 제안이 뽑힘 (성공 25 · 실패 8) */
+  _points(t, pickI, opt, success) {
+    if (this.mode !== "streamer") return;
+    for (const [id, n] of this.votes) this.pts.set(id, (this.pts.get(id) || 0) + (n - 1 === pickI ? (success ? 10 : 4) : 1));
+    if (opt.job && this.prop && this.prop.id !== "me") { const id = this.prop.id; this.pts.set(id, (this.pts.get(id) || 0) + (success ? 25 : 8)); }
+  }
+  /** 후원 보급품 (등급 1~4). 반환: 받은 효과 또는 null */
+  donate(tier, nick) {
+    if (this.over || !(tier >= 1 && tier <= DON_TIERS.length)) return null;
+    this.log.push(["d", this.turn, tier | 0, String(nick || "").slice(0, 14)]); return this._donate(tier | 0, nick);
+  }
+  _donate(tier, nick) {
+    if (this.over || !(tier >= 1 && tier <= DON_TIERS.length)) return null;
+    const d = DON_TIERS[tier - 1], full = this.dons.length >= DON_MAX, before = { ...this.s };
+    this.dons.push({ tier, nick: String(nick || "").slice(0, 14), turn: this.turn });
+    if (!full) this._apply(d.fx, true); else this.s.mind = Math.min(STAT_MAX, this.s.mind + 2);
+    const delta = {}; for (const k in this.s) if (this.s[k] !== before[k]) delta[k] = this.s[k] - before[k];
+    return { tier, full, delta };
+  }
+  /** 스트리머 특권 카드 (투표 중, 한 판에 하나씩) */
+  perk(k) { if (!this._perkOk(k)) return false; this.log.push(["k", this.turn, k]); return this._perk(k); }
+  _perkOk(k) { return !this.over && this.phase === "vote" && !!PERKS[k] && this.perks[k] > 0 && !(k === "veto" && (this.mode === "solo" || this.vetoOn)) && !(k === "luck" && this.luckOn); }
+  _perk(k) {
+    if (!this._perkOk(k)) return false; this.perks[k]--;
+    if (k === "veto") this.vetoOn = true; else if (k === "luck") this.luckOn = true;
+    else { const s = this.s; s.hp = Math.min(STAT_MAX, s.hp + 25); s.hun = Math.min(STAT_MAX, s.hun + 20); s.thi = Math.min(STAT_MAX, s.thi + 20); s.mind = Math.min(STAT_MAX, s.mind + 10); }
+    return true;
+  }
+  /** 공로 순위 (시청자) */
+  topPts(n = 10) { return [...this.pts].sort((a, b) => b[1] - a[1]).slice(0, n).map(([id, p]) => ({ id, nick: this.nicks.get(id) || "시청자", pts: p })); }
   /** 결과 보고 다음 턴으로 (화면이 부름) */
   next() { if (this.phase !== "result" || this.over) return false; this.log.push(["n", this.turn]); return this._next(); }
   _next() { if (this.phase !== "result" || this.over) return false; this.turn++; this._deal(); return true; }
@@ -487,6 +658,8 @@ export function replay({ seed, opts = {}, log = [], maxTurns = 3000 }) {
     else if (e[0] === "n") { if (!g._next()) return null; }
     else if (e[0] === "p") { if (g.mode !== "solo" || !g._pick(e[2])) return null; }
     else if (e[0] === "q") g.quit();
+    else if (e[0] === "d") { if (!g._donate(e[2], e[3])) return null; }
+    else if (e[0] === "k") { if (!g._perk(e[2])) return null; }
     else return null;
     if (g.turn > maxTurns) return null;
   }
