@@ -14761,8 +14761,8 @@ Object.assign(ChatBridge.prototype, BingoVoteMixin);
 Object.assign(SoopChatBridge.prototype, BingoVoteMixin);
 
 // ============================================================
-// TwitchChatBridge — 트위치 채팅 연결 (2026-12-12)
-//  · 트위치 공식 채팅 서버(IRC over WebSocket)에 익명(justinfan)으로 들어가 공개 채팅을 읽음 → 계정 연동 불필요 (SOOP처럼 채널 주소만)
+// TwitchChatBridge — Twitch 채팅 연결 (2026-12-12)
+//  · Twitch 공식 채팅 서버(IRC over WebSocket)에 익명(justinfan)으로 들어가 공개 채팅을 읽음 → 계정 연동 불필요 (SOOP처럼 채널 주소만)
 //  · 투표·퀴즈·오목·빙고·인생방송국 집계는 SoopChatBridge 를 상속해 그대로 재사용
 //  · 후원: 비트(Bits) 응원 → 비트 1개 = 10원으로 바꿔 { payAmount } 로 넘김 (치지직과 같은 모양)
 // ============================================================
@@ -14781,7 +14781,7 @@ class TwitchChatBridge extends SoopChatBridge {
     super(roomCode, null, null);
     this.platform = "twitch";
     this.login = login;
-    this.bjNick = login;          // 화면·기록 표시용 (트위치 표시 이름은 공개 채팅으로 못 받음 → 아이디)
+    this.bjNick = login;          // 화면·기록 표시용 (Twitch 표시 이름은 공개 채팅으로 못 받음 → 아이디)
     this.channelId = login;
     this.roomId = null;           // ROOMSTATE 의 room-id (숫자 채널 번호)
     this._stopped = false;
@@ -14793,7 +14793,7 @@ class TwitchChatBridge extends SoopChatBridge {
     await new Promise((resolve, reject) => {
       let settled = false;
       const done = (err) => { if (settled) return; settled = true; clearTimeout(tm); err ? reject(err) : resolve(); };
-      const tm = setTimeout(() => { this.errorCode = "TWITCH_NO_CHANNEL"; done(new Error("트위치 채널을 못 찾았어요 (채널 주소를 확인해 주세요)")); try { this.ws?.close(); } catch (_) {} }, 10000);
+      const tm = setTimeout(() => { this.errorCode = "TWITCH_NO_CHANNEL"; done(new Error("Twitch 채널을 못 찾았어요 (채널 주소를 확인해 주세요)")); try { this.ws?.close(); } catch (_) {} }, 10000);
       try { this.ws = new WebSocket("wss://irc-ws.chat.twitch.tv:443", { handshakeTimeout: 10000 }); }
       catch (e) { return done(e); }
       const ws = this.ws;
@@ -14813,16 +14813,16 @@ class TwitchChatBridge extends SoopChatBridge {
           const r = this._onLine(line);
           if (r === "joined") { this.status = "connected"; this.subscribed = true; this.connectedAt = this.connectedAt || new Date(); this._retry = 0; done(); }
           else if (r === "reconnect") { try { ws.close(); } catch (_) {} }
-          else if (r === "banned") { this.errorCode = "TWITCH_CHANNEL_SUSPENDED"; done(new Error("이 트위치 채널은 정지됐거나 없어요")); }
+          else if (r === "banned") { this.errorCode = "TWITCH_CHANNEL_SUSPENDED"; done(new Error("이 Twitch 채널은 정지됐거나 없어요")); }
         }
       });
       ws.on("error", (e) => { this.errorCode = "TWITCH_WS_ERROR"; this.errorMsg = e.message; console.warn(`[TWITCH:${this.roomCode}] WS error:`, e.message); done(e); });
       ws.on("close", () => {
         if (this.ws !== ws) return;
         this.ws = null;
-        if (!settled) { done(new Error("트위치 채팅 서버 연결이 끊겼어요")); return; }
+        if (!settled) { done(new Error("Twitch 채팅 서버 연결이 끊겼어요")); return; }
         if (this._stopped) return;
-        // 트위치는 점검 때 RECONNECT 를 보내고 끊음 → 조용히 다시 들어감 (5번까지)
+        // Twitch는 점검 때 RECONNECT 를 보내고 끊음 → 조용히 다시 들어감 (5번까지)
         if (this.status === "connected" && this._retry < 5) {
           this._retry++; this.status = "connecting";
           setTimeout(() => { if (this._stopped) return; this.connect().catch(() => { this.status = "stopped"; if (this.dwHooks?.onClose) { try { this.dwHooks.onClose(); } catch (_) {} } }); }, 1000 * this._retry);
@@ -15103,9 +15103,9 @@ async function _dwLinkChat({ platform, key, accessToken, channelId, nickname, ho
     return { ok: true, subscribed: true, donationSubscribed: true, donationError: null, nickname: bridge.bjNick || m[1], channelId: m[1] };
   }
   if (platform === "twitch") {
-    // 트위치: 계정 연동 없이 채널 주소로 공개 채팅에 들어감 (비트 1개 = 10원 후원)
+    // Twitch: 계정 연동 없이 채널 주소로 공개 채팅에 들어감 (비트 1개 = 10원 후원)
     const login = _parseTwitchLogin(soopUrl);
-    if (!login) return { ok: false, error: "트위치 채널 주소 형식이 아니에요 (예: twitch.tv/아이디)" };
+    if (!login) return { ok: false, error: "Twitch 채널 주소 형식이 아니에요 (예: twitch.tv/아이디)" };
     bridge = new TwitchChatBridge(key, login);
     bridge.dwHooks = { onDonation, onChat, onClose };
     chatBridges.set(key, bridge);
@@ -15361,20 +15361,20 @@ app.post("/chat-audience/soop-start", optionalAuth, async (req, res) => {
 });
 
 // --- POST /chat-audience/twitch-start --- (2026-12-12)
-// 트위치 채팅 연결 (트위치 계정 연동 불필요 — 공개 채팅 익명 읽기)
+// Twitch 채팅 연결 (Twitch 계정 연동 불필요 — 공개 채팅 익명 읽기)
 //  body: { roomCode, channel(주소나 아이디), contentId, hostNick, contentMode, forceNew }
 app.post("/chat-audience/twitch-start", optionalAuth, async (req, res) => {
   try {
     const { roomCode, forceNew } = req.body || {};
     const login = _parseTwitchLogin(req.body?.channel);
-    if (!roomCode || !login) return res.status(400).json({ ok: false, error: "MISSING_PARAMS", message: "트위치 채널 주소를 확인해 주세요 (예: twitch.tv/아이디)" });
+    if (!roomCode || !login) return res.status(400).json({ ok: false, error: "MISSING_PARAMS", message: "Twitch 채널 주소를 확인해 주세요 (예: twitch.tv/아이디)" });
     const existing = chatBridges.get(roomCode);
     if (!forceNew && existing && existing.status === "connected" && existing instanceof TwitchChatBridge && existing.login === login) {
       return res.json({ ok: true, status: "already_connected", channelId: login });
     }
     if (existing) { try { existing.disconnect(); } catch {} chatBridges.delete(roomCode); }
     let twCount = 0; for (const b of chatBridges.values()) if (b instanceof TwitchChatBridge) twCount++;
-    if (twCount >= 300) return res.status(503).json({ ok: false, error: "TOO_MANY", message: "지금 트위치 연결이 너무 많아요. 잠시 뒤 다시 시도해 주세요" });
+    if (twCount >= 300) return res.status(503).json({ ok: false, error: "TOO_MANY", message: "지금 Twitch 연결이 너무 많아요. 잠시 뒤 다시 시도해 주세요" });
     const bridge = new TwitchChatBridge(roomCode, login);
     chatBridges.set(roomCode, bridge);
     try { await bridge.connect(); }
