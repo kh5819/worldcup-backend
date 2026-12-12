@@ -41,13 +41,13 @@ export function lbcDonation(bcId, platform, raw) {
   let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { return null; } }
   if (!d || typeof d !== "object") return null;
   let amount = null, beam = null;
-  if (platform === "chzzk") { const n = Number(String(d.payAmount ?? "").replace(/[,\s]/g, "")); amount = Number.isSafeInteger(n) && n > 0 && n <= 1e8 ? n : null; } // 원
+  if (platform === "chzzk" || platform === "twitch") { const n = Number(String(d.payAmount ?? "").replace(/[,\s]/g, "")); amount = Number.isSafeInteger(n) && n > 0 && n <= 1e8 ? n : null; } // 원
   else if (platform === "soop") { const n = Number(d.balloons); amount = Number.isSafeInteger(n) && n > 0 && n <= 1e6 ? n * SOOP_BALLOON_KRW : null; } // 별풍선 1개 = 100원
   else if (platform === "cime") { const n = Number(String(d.payAmountNumber ?? d.payAmount ?? "").replace(/[,\s]/g, "")) || NaN; beam = Number.isFinite(n) && n > 0 && n <= 1e8 ? n : null; } // 빔 → 원 환산은 스트리머 설정
   if (amount == null && beam == null) return null;
   const donor = clean(d.donatorNickname, 16), text = clean(d.donationText, 80), t = now();
   // 치지직·씨미는 후원마다 고유 번호가 없음 → 같은 내용이 3초 안에 또 오면 같은 후원으로 봄 (SOOP은 연달아 쏘기가 많아 안 거름)
-  if (platform !== "soop") {
+  if (platform !== "soop" && platform !== "twitch") {
     const k = [platform, d.donatorChannelId || "anon", amount ?? beam, text].join("|"), rc = b.donRecent || (b.donRecent = new Map());
     const prev = rc.get(k); if (prev != null && t - prev < 3000) return null;
     rc.set(k, t); if (rc.size > 300) for (const [kk, v] of rc) if (t - v > 3000) rc.delete(kk);

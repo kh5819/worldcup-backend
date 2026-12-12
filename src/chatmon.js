@@ -50,10 +50,10 @@ export function registerChatMon(io, hooks = {}) {
       try {
         if (!hooks.linkChat) return cb({ ok: false, error: "NO_LINKER" });
         if (linking && now() - linking < 30000) return cb({ ok: false, error: "BUSY" });
-        const platform = ["chzzk", "cime", "soop"].includes(pl.platform) ? pl.platform : null;
-        if (!platform || (platform !== "soop" && !str(pl.accessToken)) || (platform === "soop" && !str(pl.url))) return cb({ ok: false, error: "BAD_LINK" });
+        const platform = ["chzzk", "cime", "soop", "twitch"].includes(pl.platform) ? pl.platform : null;
+        if (!platform || (platform !== "soop" && platform !== "twitch" && !str(pl.accessToken)) || ((platform === "soop" || platform === "twitch") && !str(pl.url))) return cb({ ok: false, error: "BAD_LINK" });
         linking = now();
-        const res = await hooks.linkChat({ platform, key, accessToken: platform === "soop" ? null : str(pl.accessToken).slice(0, 2000), soopUrl: platform === "soop" ? str(pl.url).slice(0, 200) : null,
+        const res = await hooks.linkChat({ platform, key, accessToken: (platform === "soop" || platform === "twitch") ? null : str(pl.accessToken).slice(0, 2000), soopUrl: (platform === "soop" || platform === "twitch") ? str(pl.url).slice(0, 200) : null,
           channelId: str(pl.channelId).slice(0, 100) || null, nickname: str(pl.nickname).slice(0, 30) || null, hostUserId: me.isGuest ? null : me.id, roomCode: key, contentMode: "chatmon",
           onDonation: () => {}, onChat, onClose: () => { linked = false; socket.emit("cm:linkLost", {}); } });
         linking = 0;
@@ -61,7 +61,7 @@ export function registerChatMon(io, hooks = {}) {
         linked = !!res?.ok; link = null;
         if (linked) {
           // 랭킹용 채널: 치지직·씨미는 토큰으로 플랫폼에 직접 확인한 값만(화면이 보낸 번호·이름은 안 믿음). SOOP은 방송 주소의 아이디
-          if (platform === "soop") link = { platform, channelId: String(res.channelId || "").slice(0, 100), nick: String(res.nickname || "").slice(0, 30), verified: !!res.channelId };
+          if (platform === "soop" || platform === "twitch") link = { platform, channelId: String(res.channelId || "").slice(0, 100), nick: String(res.nickname || "").slice(0, 30), verified: !!res.channelId };
           else { const who = hooks.whoAmI ? await hooks.whoAmI(platform, str(pl.accessToken)).catch(() => null) : null; link = { platform, channelId: who?.channelId || "", nick: who?.nickname || str(pl.nickname).slice(0, 30), verified: !!who?.channelId }; }
           if (!socket.connected) { try { hooks.unlinkChat?.(key); } catch {} return; }
         }

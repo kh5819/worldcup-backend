@@ -129,13 +129,13 @@ export function registerDuoWars(io, supabaseAdmin, hooks = {}) {
     let data = raw; if (typeof data === "string") { try { data = JSON.parse(data); } catch { return; } }
     if (!data || typeof data !== "object" || !r.stream) return;
     let amount = null;
-    if (platform === "chzzk") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));   // 치지직: 원 단위 문자열
+    if (platform === "chzzk" || platform === "twitch") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));   // 치지직: 원 단위 문자열
     else if (platform === "soop") { const n = Number(data.balloons); amount = Number.isSafeInteger(n) && n > 0 ? parseAmount(n * SOOP_BALLOON_KRW) : null; } // SOOP: 별풍선 1개 = 100원
     else if (platform === "cime") { const beam = Number(String(data.payAmountNumber ?? data.payAmount ?? "").replace(/[,\s]/g, "")) || NaN; const krw = beam * (r.stream.settings.cimeBeamKrw || 1); amount = Number.isFinite(krw) && Math.abs(krw - Math.round(krw)) < 1e-6 ? parseAmount(Math.round(krw)) : null; }
     const donor = data.donatorNickname || (data.donatorChannelId ? null : "익명 후원자");
     // 치지직·씨미 후원 이벤트엔 고유 번호가 없음 → 같은 내용이 3초 안에 두 번 오면 같은 후원으로 봄
     const t = Date.now(), base = [platform, data.channelId || "", data.donatorChannelId || "anon", data.payAmount ?? data.payAmountNumber ?? data.balloons ?? "", String(data.donationText || "").slice(0, 60), data.donationType || ""].join("|");
-    if (platform === "soop") { S.receive(r, { platform, key: base + "|" + t + "|" + (++soopSeq), donor, amount: amount ?? -1, test: false, channel: data.channelId || null }).catch((e) => console.warn("[dw] donation", e.message)); return; }
+    if (platform === "soop" || platform === "twitch") { S.receive(r, { platform, key: base + "|" + t + "|" + (++soopSeq), donor, amount: amount ?? -1, test: false, channel: data.channelId || null }).catch((e) => console.warn("[dw] donation", e.message)); return; }
     const rc = r.stream.recent || (r.stream.recent = new Map());
     const prevAt = rc.get(base); if (prevAt != null && t - prevAt < 3000) return;
     rc.set(base, t); if (rc.size > 300) for (const [k, v] of rc) if (t - v > 3000) rc.delete(k);
@@ -421,15 +421,15 @@ export function registerDuoWars(io, supabaseAdmin, hooks = {}) {
     socket.on("dw:streamLink", async (o, cb) => {
       cb = fn(cb); const r = hostStream(cb); if (!r) return;
       if (!hooks.linkChat) return cb({ ok: false, error: "NO_LINKER" });
-      const platform = ["chzzk", "cime", "soop"].includes(o?.platform) ? o.platform : null;
-      if (!platform || (platform !== "soop" && !o?.accessToken) || (platform === "soop" && !o?.url)) return cb({ ok: false, error: "BAD_LINK" });
+      const platform = ["chzzk", "cime", "soop", "twitch"].includes(o?.platform) ? o.platform : null;
+      if (!platform || (platform !== "soop" && platform !== "twitch" && !o?.accessToken) || ((platform === "soop" || platform === "twitch") && !o?.url)) return cb({ ok: false, error: "BAD_LINK" });
       if (r.stream.link.status === "connecting" && now() - (r.stream.linkAt || 0) < 30000) return cb({ ok: false, error: "BUSY", link: r.stream.link });
       r.stream.linkAt = now();
       const st = r.stream; st.link = { status: "connecting", platform, nickname: cleanName(o.nickname, platform), donation: false, error: null };
       emitRoom(r);
       try {
         const res = await hooks.linkChat({
-          platform, key: "dw_" + r.code, accessToken: platform === "soop" ? null : String(o.accessToken), soopUrl: platform === "soop" ? String(o.url).slice(0, 200) : null, channelId: o.channelId ? String(o.channelId) : null, nickname: o.nickname || null, hostUserId: me.id, roomCode: r.code,
+          platform, key: "dw_" + r.code, accessToken: (platform === "soop" || platform === "twitch") ? null : String(o.accessToken), soopUrl: (platform === "soop" || platform === "twitch") ? String(o.url).slice(0, 200) : null, channelId: o.channelId ? String(o.channelId) : null, nickname: o.nickname || null, hostUserId: me.id, roomCode: r.code,
           onDonation: (data) => onPlatformDonation(r, platform, data),
           onClose: () => { if (!rooms.has(r.id) || r.stream.link.platform !== platform) return; r.stream.link = { ...r.stream.link, status: "error", donation: false, error: "SOOP 연결이 끊겼어요 (방송 종료 등) — 다시 연결해 주세요" }; emitRoom(r); sendHost(r); },
           onChat: (evt) => { try { S.onChat(r, { text: evt?.content ?? evt?.message ?? "", sender: evt?.senderChannelId || evt?.profile?.nickname, nick: evt?.profile?.nickname }); } catch {} },

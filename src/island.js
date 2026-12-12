@@ -79,7 +79,7 @@ export function registerIsland(io, hooks = {}) {
       try {
         let data = raw; if (typeof data === "string") { try { data = JSON.parse(data); } catch { return; } } if (!data || typeof data !== "object") return;
         const p = linkPlat; let amount = null;
-        if (p === "chzzk") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));
+        if (p === "chzzk" || p === "twitch") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));
         else if (p === "soop") { const n = Number(data.balloons); amount = Number.isSafeInteger(n) && n > 0 ? parseAmount(n * SOOP_BALLOON_KRW) : null; }
         else if (p === "cime") { const n = Number(String(data.payAmountNumber ?? data.payAmount ?? "").replace(/[,\s]/g, "")); amount = Number.isSafeInteger(n) ? parseAmount(n) : null; }
         if (amount === null) return;
@@ -109,18 +109,18 @@ export function registerIsland(io, hooks = {}) {
       try {
         if (!hooks.linkChat) return cb({ ok: false, error: "NO_LINKER" });
         if (linking && now() - linking < 30000) return cb({ ok: false, error: "BUSY" });
-        const platform = ["chzzk", "cime", "soop"].includes(pl.platform) ? pl.platform : null;
-        if (!platform || (platform !== "soop" && !str(pl.accessToken)) || (platform === "soop" && !str(pl.url))) return cb({ ok: false, error: "BAD_LINK" });
+        const platform = ["chzzk", "cime", "soop", "twitch"].includes(pl.platform) ? pl.platform : null;
+        if (!platform || (platform !== "soop" && platform !== "twitch" && !str(pl.accessToken)) || ((platform === "soop" || platform === "twitch") && !str(pl.url))) return cb({ ok: false, error: "BAD_LINK" });
         if (linked) unlink();
         linking = now();
-        const res = await hooks.linkChat({ platform, key, accessToken: platform === "soop" ? null : str(pl.accessToken).slice(0, 2000), soopUrl: platform === "soop" ? str(pl.url).slice(0, 200) : null,
+        const res = await hooks.linkChat({ platform, key, accessToken: (platform === "soop" || platform === "twitch") ? null : str(pl.accessToken).slice(0, 2000), soopUrl: (platform === "soop" || platform === "twitch") ? str(pl.url).slice(0, 200) : null,
           channelId: str(pl.channelId).slice(0, 100) || null, nickname: str(pl.nickname).slice(0, 30) || null, hostUserId: me.isGuest ? null : me.id, roomCode: key, contentMode: "island",
           onDonation, onChat, onClose: () => { linked = false; socket.emit("is:linkLost", {}); } });
         linking = 0; linkPlat = platform;
         if (!socket.connected) { try { hooks.unlinkChat?.(key); } catch {} return; }
         linked = !!res?.ok; link = null;
         if (linked) {
-          if (platform === "soop") link = { platform, channelId: String(res.channelId || "").slice(0, 100), nick: String(res.nickname || "").slice(0, 30), verified: !!res.channelId };
+          if (platform === "soop" || platform === "twitch") link = { platform, channelId: String(res.channelId || "").slice(0, 100), nick: String(res.nickname || "").slice(0, 30), verified: !!res.channelId };
           else { const who = hooks.whoAmI ? await hooks.whoAmI(platform, str(pl.accessToken)).catch(() => null) : null; link = { platform, channelId: who?.channelId || "", nick: who?.nickname || str(pl.nickname).slice(0, 30), verified: !!who?.channelId }; }
           if (!socket.connected) { try { hooks.unlinkChat?.(key); } catch {} return; }
         }

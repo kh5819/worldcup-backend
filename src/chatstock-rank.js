@@ -4,7 +4,7 @@
 // · 표: public.chatstock_records (RLS 켜짐, 정책 없음 = 서버 service role 만 읽고 씀)
 // · GET /chatstock/top?p=chzzk&ch=채널ID → 그 방송 명예의 전당 (한 판 최고 부자 10 · 1등 많이 한 사람 10)
 // =========================
-const PLATS = new Set(["chzzk", "cime", "soop"]);
+const PLATS = new Set(["chzzk", "cime", "soop", "twitch"]);
 // 12-11 3차: 업적 (화면이 판 끝에 계산해 보냄, 여기 있는 것만 받음)
 export const SK_ACHS = new Set(["win", "x3", "comeback", "shortk", "levsurv", "rich100k", "lambo", "space", "jackpot", "oracle", "ttasang", "team", "tug3"]);
 const TV = "chatstock_viewers";

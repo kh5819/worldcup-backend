@@ -138,13 +138,13 @@ function onPlatformDonation(io, room, platform, raw) {
   let data = raw; if (typeof data === "string") { try { data = JSON.parse(data); } catch { return; } }
   if (!data || typeof data !== "object" || rooms.get(room.id) !== room) return;
   let amount = null;
-  if (platform === "chzzk") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));
+  if (platform === "chzzk" || platform === "twitch") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));
   else if (platform === "soop") { const n = Number(data.balloons); amount = Number.isSafeInteger(n) && n > 0 ? parseAmount(n * SOOP_BALLOON_KRW) : null; }
   else if (platform === "cime") { const beam = Number(String(data.payAmountNumber ?? data.payAmount ?? "").replace(/[,\s]/g, "")); amount = Number.isSafeInteger(beam) ? parseAmount(beam) : null; }
   if (amount === null) return;
   // 치지직·씨미 후원엔 고유 번호가 없음 → 같은 내용이 3초 안에 또 오면 같은 후원으로 봄 (대전쟁과 같은 방식)
   const t = now(), base = [platform, data.channelId || "", data.donatorChannelId || "anon", amount, String(data.donationText || "").slice(0, 60)].join("|");
-  if (platform !== "soop") { const prev = room.recent.get(base); if (prev != null && t - prev < 3000) return; room.recent.set(base, t); if (room.recent.size > 300) for (const [k, v] of room.recent) if (t - v > 3000) room.recent.delete(k); }
+  if (platform !== "soop" && platform !== "twitch") { const prev = room.recent.get(base); if (prev != null && t - prev < 3000) return; room.recent.set(base, t); if (room.recent.size > 300) for (const [k, v] of room.recent) if (t - v > 3000) room.recent.delete(k); }
   receiveDonation(io, room, { platform, donor: data.donatorNickname || "익명 후원자", amount, test: false });
   sendLobbyHost(io, room);
 }
@@ -314,13 +314,13 @@ export function registerTerritory(io, supabaseAdmin, hooks = {}) {
     socket.on("tr:streamLink", guard(async (pl, cb) => {
       const room = hostRoom(cb); if (!room) return;
       if (!HOOKS.linkChat) return cb({ ok: false, error: "NO_LINKER" });
-      const platform = ["chzzk", "cime", "soop"].includes(pl.platform) ? pl.platform : null;
-      if (!platform || (platform !== "soop" && !pl.accessToken) || (platform === "soop" && !pl.url)) return cb({ ok: false, error: "BAD_LINK" });
+      const platform = ["chzzk", "cime", "soop", "twitch"].includes(pl.platform) ? pl.platform : null;
+      if (!platform || (platform !== "soop" && platform !== "twitch" && !pl.accessToken) || ((platform === "soop" || platform === "twitch") && !pl.url)) return cb({ ok: false, error: "BAD_LINK" });
       if (room.link.status === "connecting" && now() - (room.linkAt || 0) < 30000) return cb({ ok: false, error: "BUSY" });
       room.linkAt = now(); room.link = { status: "connecting", platform, nickname: null, donation: false, error: null }; emitLobby(io, room);
       const key = "dw_tr_" + room.inviteCode; // dw_ 로 시작 → 시청자가 공개 주소로 못 끊게 막는 기존 보호·동시 연결 제한을 그대로 받음
       try {
-        const res = await HOOKS.linkChat({ platform, key, accessToken: platform === "soop" ? null : String(pl.accessToken), soopUrl: platform === "soop" ? String(pl.url).slice(0, 200) : null, channelId: pl.channelId ? String(pl.channelId) : null, nickname: pl.nickname ? String(pl.nickname).slice(0, 30) : null, hostUserId: me.id, roomCode: room.inviteCode, contentMode: "territory",
+        const res = await HOOKS.linkChat({ platform, key, accessToken: (platform === "soop" || platform === "twitch") ? null : String(pl.accessToken), soopUrl: (platform === "soop" || platform === "twitch") ? String(pl.url).slice(0, 200) : null, channelId: pl.channelId ? String(pl.channelId) : null, nickname: pl.nickname ? String(pl.nickname).slice(0, 30) : null, hostUserId: me.id, roomCode: room.inviteCode, contentMode: "territory",
           onDonation: (d) => onPlatformDonation(io, room, platform, d), onChat: () => {}, onClose: () => { if (rooms.get(room.id) !== room) return; room.link = { ...room.link, status: "error", donation: false, error: "연결이 끊겼어요 (방송 종료 등) — 다시 연결해 주세요" }; emitLobby(io, room); } });
         if (rooms.get(room.id) !== room) { try { HOOKS.unlinkChat?.(key); } catch {} return cb({ ok: false, error: "ROOM_CLOSED" }); }
         room.link = { status: res.ok ? "connected" : "error", platform, nickname: String(res.nickname || pl.nickname || "").slice(0, 30) || null, donation: !!res.donationSubscribed, error: res.ok ? (res.donationSubscribed ? null : (res.donationError || "후원 구독 실패")) : String(res.error || "연결 실패").slice(0, 120) };

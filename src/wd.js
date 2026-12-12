@@ -318,13 +318,13 @@ export function registerWordChain(io, supabaseAdmin, hooks = {}) {
     }));
     socket.on("wd:streamLink", guard(async (pl, cb) => {
       const r = hostRoom(cb, { allowPlaying: true }); if (!r) return; if (!HOOKS.linkChat) return cb({ ok: false, error: "NO_LINKER" });
-      const st = r.stream, platform = ["chzzk", "cime", "soop"].includes(pl.platform) ? pl.platform : null;
-      if (!platform || (platform !== "soop" && !pl.accessToken) || (platform === "soop" && !pl.url)) return cb({ ok: false, error: "BAD_LINK" });
+      const st = r.stream, platform = ["chzzk", "cime", "soop", "twitch"].includes(pl.platform) ? pl.platform : null;
+      if (!platform || (platform !== "soop" && platform !== "twitch" && !pl.accessToken) || ((platform === "soop" || platform === "twitch") && !pl.url)) return cb({ ok: false, error: "BAD_LINK" });
       if (st.link.status === "connecting" && now() - (r.linkAt || 0) < 30000) return cb({ ok: false, error: "BUSY" });
       r.linkAt = now(); st.link = { status: "connecting", platform, nickname: null, error: null }; emitRoom(io, r);
       const key = "dw_wd_" + r.inviteCode;
       try {
-        const res = await HOOKS.linkChat({ platform, key, accessToken: platform === "soop" ? null : String(pl.accessToken), soopUrl: platform === "soop" ? String(pl.url).slice(0, 200) : null, channelId: pl.channelId ? String(pl.channelId) : null, nickname: pl.nickname ? String(pl.nickname).slice(0, 30) : null, hostUserId: me.id, roomCode: r.inviteCode, contentMode: "wordchain",
+        const res = await HOOKS.linkChat({ platform, key, accessToken: (platform === "soop" || platform === "twitch") ? null : String(pl.accessToken), soopUrl: (platform === "soop" || platform === "twitch") ? String(pl.url).slice(0, 200) : null, channelId: pl.channelId ? String(pl.channelId) : null, nickname: pl.nickname ? String(pl.nickname).slice(0, 30) : null, hostUserId: me.id, roomCode: r.inviteCode, contentMode: "wordchain",
           onDonation: () => {}, onChat: (m) => { if (rooms.get(r.id) === r) onViewerChat(io, r, m); },
           onClose: () => { if (rooms.get(r.id) !== r) return; st.link = { ...st.link, status: "error", error: "연결이 끊겼어요 (방송 종료 등) — 다시 연결해 주세요" }; emitRoom(io, r); } });
         if (rooms.get(r.id) !== r) { try { HOOKS.unlinkChat?.(key); } catch {} return cb({ ok: false, error: "ROOM_CLOSED" }); }

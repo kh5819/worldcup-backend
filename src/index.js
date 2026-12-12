@@ -14720,7 +14720,7 @@ Object.assign(SoopChatBridge.prototype, LifebcVoteMixin);
 async function _lbcAttachDonation(bridge, bcId, plat) {
   bridge.dwHooks = { onDonation: (data) => { try { lbcDonation(bcId, plat, data); } catch (e) { console.warn("[lbc] donation", e.message); } } };
   bridge.lbcDon = true;
-  if (plat === "soop") { bridge.donationSubscribed = true; bridge.donationError = null; return; } // 별풍선은 채팅방 신호로 들어옴 (비공식)
+  if (plat === "soop" || plat === "twitch") { bridge.donationSubscribed = true; bridge.donationError = null; return; } // 별풍선은 채팅방 신호로 들어옴 (비공식)
   bridge.wantDonation = true; // 다시 연결될 때도 자동으로 후원 구독
   if (!bridge.sessionKey) return; // 아직 연결 전이면 연결될 때 구독됨
   try { if (bridge instanceof CimeChatBridge) await bridge._subscribeDonationCime(); else await bridge._subscribeDonationChzzk(); }
@@ -14759,6 +14759,134 @@ const BingoVoteMixin = {
 };
 Object.assign(ChatBridge.prototype, BingoVoteMixin);
 Object.assign(SoopChatBridge.prototype, BingoVoteMixin);
+
+// ============================================================
+// TwitchChatBridge — 트위치 채팅 연결 (2026-12-12)
+//  · 트위치 공식 채팅 서버(IRC over WebSocket)에 익명(justinfan)으로 들어가 공개 채팅을 읽음 → 계정 연동 불필요 (SOOP처럼 채널 주소만)
+//  · 투표·퀴즈·오목·빙고·인생방송국 집계는 SoopChatBridge 를 상속해 그대로 재사용
+//  · 후원: 비트(Bits) 응원 → 비트 1개 = 10원으로 바꿔 { payAmount } 로 넘김 (치지직과 같은 모양)
+// ============================================================
+const TWITCH_BIT_KRW = 10;
+function _parseTwitchLogin(s) {
+  const t = String(s || "").trim();
+  const m = t.match(/twitch\.tv\/(?:popout\/)?([A-Za-z0-9_]{2,25})/i) || t.match(/^@?([A-Za-z0-9_]{2,25})$/);
+  if (!m) return null;
+  const login = m[1].toLowerCase();
+  if (["videos", "directory", "settings", "subscriptions", "inventory", "wallet", "search", "p", "downloads"].includes(login)) return null;
+  return login;
+}
+function _twitchTagVal(v) { return String(v || "").replace(/\\s/g, " ").replace(/\\:/g, ";").replace(/\\r/g, "").replace(/\\n/g, "").replace(/\\\\/g, "\\"); }
+class TwitchChatBridge extends SoopChatBridge {
+  constructor(roomCode, login) {
+    super(roomCode, null, null);
+    this.platform = "twitch";
+    this.login = login;
+    this.bjNick = login;          // 화면·기록 표시용 (트위치 표시 이름은 공개 채팅으로 못 받음 → 아이디)
+    this.channelId = login;
+    this.roomId = null;           // ROOMSTATE 의 room-id (숫자 채널 번호)
+    this._stopped = false;
+    this._retry = 0;
+  }
+  async connect() {
+    this._stopped = false;
+    this.status = "connecting";
+    await new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (err) => { if (settled) return; settled = true; clearTimeout(tm); err ? reject(err) : resolve(); };
+      const tm = setTimeout(() => { this.errorCode = "TWITCH_NO_CHANNEL"; done(new Error("트위치 채널을 못 찾았어요 (채널 주소를 확인해 주세요)")); try { this.ws?.close(); } catch (_) {} }, 10000);
+      try { this.ws = new WebSocket("wss://irc-ws.chat.twitch.tv:443", { handshakeTimeout: 10000 }); }
+      catch (e) { return done(e); }
+      const ws = this.ws;
+      ws.on("open", () => {
+        try {
+          ws.send("CAP REQ :twitch.tv/tags twitch.tv/commands");
+          ws.send("PASS SCHMOOPIIE");
+          ws.send("NICK justinfan" + (10000 + Math.floor(Math.random() * 89999)));
+          ws.send("JOIN #" + this.login);
+        } catch (e) { done(e); }
+      });
+      ws.on("message", (buf) => {
+        const s = Buffer.isBuffer(buf) ? buf.toString("utf8") : String(buf);
+        for (const line of s.split("\r\n")) {
+          if (!line) continue;
+          if (line.startsWith("PING")) { try { ws.send("PONG" + line.slice(4)); } catch (_) {} continue; }
+          const r = this._onLine(line);
+          if (r === "joined") { this.status = "connected"; this.subscribed = true; this.connectedAt = this.connectedAt || new Date(); this._retry = 0; done(); }
+          else if (r === "reconnect") { try { ws.close(); } catch (_) {} }
+          else if (r === "banned") { this.errorCode = "TWITCH_CHANNEL_SUSPENDED"; done(new Error("이 트위치 채널은 정지됐거나 없어요")); }
+        }
+      });
+      ws.on("error", (e) => { this.errorCode = "TWITCH_WS_ERROR"; this.errorMsg = e.message; console.warn(`[TWITCH:${this.roomCode}] WS error:`, e.message); done(e); });
+      ws.on("close", () => {
+        if (this.ws !== ws) return;
+        this.ws = null;
+        if (!settled) { done(new Error("트위치 채팅 서버 연결이 끊겼어요")); return; }
+        if (this._stopped) return;
+        // 트위치는 점검 때 RECONNECT 를 보내고 끊음 → 조용히 다시 들어감 (5번까지)
+        if (this.status === "connected" && this._retry < 5) {
+          this._retry++; this.status = "connecting";
+          setTimeout(() => { if (this._stopped) return; this.connect().catch(() => { this.status = "stopped"; if (this.dwHooks?.onClose) { try { this.dwHooks.onClose(); } catch (_) {} } }); }, 1000 * this._retry);
+          return;
+        }
+        this.status = "stopped";
+        if (this.dwHooks?.onClose) { try { this.dwHooks.onClose(); } catch (_) {} }
+      });
+    });
+    console.log(`[TWITCH:${this.roomCode}] 연결됨 #${this.login} room-id=${this.roomId || "?"}`);
+    return { ok: true };
+  }
+  _onLine(line) {
+    this.lastEventAt = new Date();
+    let tags = {}, rest = line;
+    if (rest[0] === "@") {
+      const sp = rest.indexOf(" "); if (sp < 0) return;
+      for (const kv of rest.slice(1, sp).split(";")) { const i = kv.indexOf("="); if (i > 0) tags[kv.slice(0, i)] = kv.slice(i + 1); }
+      rest = rest.slice(sp + 1);
+    }
+    let prefix = "";
+    if (rest[0] === ":") { const sp = rest.indexOf(" "); prefix = rest.slice(1, sp); rest = rest.slice(sp + 1); }
+    const ti = rest.indexOf(" :");
+    const head = (ti >= 0 ? rest.slice(0, ti) : rest).split(" ");
+    const trailing = ti >= 0 ? rest.slice(ti + 2) : "";
+    const cmd = head[0];
+    if (cmd === "ROOMSTATE") { if (tags["room-id"]) this.roomId = tags["room-id"]; return "joined"; }
+    if (cmd === "RECONNECT") return "reconnect";
+    if (cmd === "NOTICE" && /msg_channel_suspended|msg_banned/.test(tags["msg-id"] || "")) return "banned";
+    if (cmd !== "PRIVMSG") return;
+    let text = trailing;
+    if (text.startsWith("\u0001ACTION ")) text = text.slice(8).replace(/\u0001$/, "");
+    const login = prefix.split("!")[0] || "";
+    const userId = tags["user-id"] || login;
+    const nickname = _twitchTagVal(tags["display-name"]) || login || "익명";
+    // 비트 응원 = 후원
+    const bits = Number(tags.bits);
+    if (Number.isSafeInteger(bits) && bits > 0 && bits <= 1e6) {
+      if (this.dwHooks?.onDonation) {
+        const msg = text.replace(/(^|\s)[A-Za-z]+\d+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim();
+        try { this.dwHooks.onDonation({ channelId: this.login, donatorChannelId: userId || null, donatorNickname: nickname, payAmount: String(bits * TWITCH_BIT_KRW), bits, donationText: msg, donationId: tags.id || null }); } catch (e) { console.warn("[TWITCH] dw bits hook", e.message); }
+      }
+    }
+    if (!text) return;
+    this.totalMessagesProcessed++;
+    if (!/^\s*[!！]/.test(text)) return; // 느낌표 채팅만 (SOOP 과 같은 기준)
+    if (this.dwHooks?.onChat) { try { this.dwHooks.onChat({ content: text, senderChannelId: userId, profile: { nickname } }); } catch (_) {} return; }
+    if (this.mode === "lifebc") this._processLifebcMsg(userId, nickname, text);
+    else if (this.mode === "bingo") this._processBingoMsg(userId, nickname, text);
+    else if (this.mode === "omok") this._processOmokMsg(userId, nickname, text, Date.now());
+    else if (this.mode === "quiz") this._processQuizMsg(userId, nickname, text, Date.now(), "viewer");
+    else this._processVoteMsg(userId, nickname, text, Date.now());
+  }
+  _startPing() {}
+  disconnect() {
+    this._stopped = true;
+    if (this.ws) { const w = this.ws; this.ws = null; try { w.close(); } catch (_) {} }
+    this.quizCollecting = false;
+    this.votes?.clear?.();
+    this.quizSolvers?.clear?.(); this.quizAnsweredIds?.clear?.(); this.quizScores?.clear?.(); this.quizAllParticipants?.clear?.();
+    if (this.status !== "error") this.status = "stopped";
+    console.log(`[TWITCH:${this.roomCode}] 연결 해제`);
+  }
+}
 
 
 // roomCode → ChatBridge / SoopChatBridge 인스턴스
@@ -14973,6 +15101,18 @@ async function _dwLinkChat({ platform, key, accessToken, channelId, nickname, ho
     catch (e) { bridge.dwHooks = null; try { bridge.disconnect(); } catch (_) {} chatBridges.delete(key); return { ok: false, error: e.message }; }
     _logStreamerChat({ platform: "soop", channelId: m[1], nickname: bridge.bjNick, roomCode, hostUserId, hostNick: nickname, contentMode });
     return { ok: true, subscribed: true, donationSubscribed: true, donationError: null, nickname: bridge.bjNick || m[1], channelId: m[1] };
+  }
+  if (platform === "twitch") {
+    // 트위치: 계정 연동 없이 채널 주소로 공개 채팅에 들어감 (비트 1개 = 10원 후원)
+    const login = _parseTwitchLogin(soopUrl);
+    if (!login) return { ok: false, error: "트위치 채널 주소 형식이 아니에요 (예: twitch.tv/아이디)" };
+    bridge = new TwitchChatBridge(key, login);
+    bridge.dwHooks = { onDonation, onChat, onClose };
+    chatBridges.set(key, bridge);
+    try { await bridge.connect(); }
+    catch (e) { bridge.dwHooks = null; try { bridge.disconnect(); } catch (_) {} chatBridges.delete(key); return { ok: false, error: e.message }; }
+    _logStreamerChat({ platform: "twitch", channelId: login, nickname: login, roomCode, hostUserId, hostNick: nickname, contentMode });
+    return { ok: true, subscribed: true, donationSubscribed: true, donationError: null, nickname: login, channelId: login };
   }
   if (platform === "chzzk") {
     if (!CHZZK_CLIENT_ID) return { ok: false, error: "치지직 서버 설정 없음" };
@@ -15220,6 +15360,36 @@ app.post("/chat-audience/soop-start", optionalAuth, async (req, res) => {
   }
 });
 
+// --- POST /chat-audience/twitch-start --- (2026-12-12)
+// 트위치 채팅 연결 (트위치 계정 연동 불필요 — 공개 채팅 익명 읽기)
+//  body: { roomCode, channel(주소나 아이디), contentId, hostNick, contentMode, forceNew }
+app.post("/chat-audience/twitch-start", optionalAuth, async (req, res) => {
+  try {
+    const { roomCode, forceNew } = req.body || {};
+    const login = _parseTwitchLogin(req.body?.channel);
+    if (!roomCode || !login) return res.status(400).json({ ok: false, error: "MISSING_PARAMS", message: "트위치 채널 주소를 확인해 주세요 (예: twitch.tv/아이디)" });
+    const existing = chatBridges.get(roomCode);
+    if (!forceNew && existing && existing.status === "connected" && existing instanceof TwitchChatBridge && existing.login === login) {
+      return res.json({ ok: true, status: "already_connected", channelId: login });
+    }
+    if (existing) { try { existing.disconnect(); } catch {} chatBridges.delete(roomCode); }
+    let twCount = 0; for (const b of chatBridges.values()) if (b instanceof TwitchChatBridge) twCount++;
+    if (twCount >= 300) return res.status(503).json({ ok: false, error: "TOO_MANY", message: "지금 트위치 연결이 너무 많아요. 잠시 뒤 다시 시도해 주세요" });
+    const bridge = new TwitchChatBridge(roomCode, login);
+    chatBridges.set(roomCode, bridge);
+    try { await bridge.connect(); }
+    catch (err) {
+      chatBridges.delete(roomCode); try { bridge.disconnect(); } catch {}
+      return res.status(502).json({ ok: false, error: "TWITCH_CONNECT_FAILED", errorCode: bridge.errorCode || "UNKNOWN", message: err.message });
+    }
+    _logStreamerChat({ platform: "twitch", channelId: login, nickname: login, contentId: req.body.contentId, roomCode, hostUserId: req.user?.id, hostNick: req.body.hostNick, contentMode: req.body.contentMode });
+    return res.json({ ok: true, status: bridge.status, subscribed: bridge.subscribed, channelId: login });
+  } catch (err) {
+    console.error("[CHAT_AUD] /twitch-start 예외:", err);
+    return res.status(500).json({ ok: false, error: "INTERNAL_ERROR" });
+  }
+});
+
 // --- POST /chat-audience/cime-start ---
 // 씨미(ci.me) 채팅 연결 — OAuth 연동 필요(치지직과 동일 모델)
 //  body: { roomCode, cimeAccessToken, cimeChannelId, cimeExpiresAt, cimeNickname, contentId, hostNick, forceNew }
@@ -15379,7 +15549,7 @@ app.post("/chat-audience/lifebc-link", optionalAuth, async (req, res) => {
     const bridge = chatBridges.get(roomCode);
     if (!bridge) return res.status(404).json({ ok: false, error: "NO_BRIDGE", message: "채팅 연결이 없습니다" });
     if (!lbcExists(bcId)) return res.status(404).json({ ok: false, error: "BC_NOT_FOUND" });
-    const plat = ["chzzk", "soop", "cime"].includes(req.body.platform) ? req.body.platform : "chat";
+    const plat = ["chzzk", "soop", "cime", "twitch"].includes(req.body.platform) ? req.body.platform : "chat";
     bridge.setLifebc(String(bcId).slice(0, 16), plat);
     if (req.body.donation && lbcIsDon(bcId) && plat !== "chat") {
       if (!lbcDonKeyOk(bcId, req.body.donKey)) return res.json({ ok: true, bridgeStatus: bridge.status, donation: { ok: false, error: "후원 연결 권한 없음 (스트리머 모드를 다시 시작해 주세요)" } });

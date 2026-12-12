@@ -266,13 +266,13 @@ function onPlatformDonation(io, room, platform, raw) {
   let data = raw; if (typeof data === "string") { try { data = JSON.parse(data); } catch { return; } }
   if (!data || typeof data !== "object" || rooms.get(room.id) !== room) return;
   let amount = null;
-  if (platform === "chzzk") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));
+  if (platform === "chzzk" || platform === "twitch") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));
   else if (platform === "soop") { const n = Number(data.balloons); amount = Number.isSafeInteger(n) && n > 0 ? parseAmount(n * SOOP_BALLOON_KRW) : null; }
   else if (platform === "cime") { const beam = Number(String(data.payAmountNumber ?? data.payAmount ?? "").replace(/[,\s]/g, "")); amount = Number.isSafeInteger(beam) ? parseAmount(beam) : null; }
   if (amount === null) return;
   // 치지직·씨미 후원엔 고유 번호가 없음 → 같은 내용이 3초 안에 또 오면 같은 후원 (대전쟁과 같은 방식)
   const t = now(), st = room.stream, base = [platform, data.channelId || "", data.donatorChannelId || "anon", amount, String(data.donationText || "").slice(0, 60)].join("|");
-  if (platform !== "soop") { const prev = st.recent.get(base); if (prev != null && t - prev < 3000) return; st.recent.set(base, t); if (st.recent.size > 300) for (const [k, v] of st.recent) if (t - v > 3000) st.recent.delete(k); }
+  if (platform !== "soop" && platform !== "twitch") { const prev = st.recent.get(base); if (prev != null && t - prev < 3000) return; st.recent.set(base, t); if (st.recent.size > 300) for (const [k, v] of st.recent) if (t - v > 3000) st.recent.delete(k); }
   receiveDonation(io, room, { platform, donor: data.donatorNickname || "익명 후원자", amount, test: false });
 }
 // 시청자 응원: 채팅 "!번호" (자리 번호 1~8) — 한 사람당 마지막 응원 1개
@@ -553,13 +553,13 @@ export function registerFlick(io, supabaseAdmin, hooks = {}) {
       const room = hostRoom(cb, { allowPlaying: true }); if (!room) return;
       if (!HOOKS.linkChat) return cb({ ok: false, error: "NO_LINKER" });
       const st = room.stream;
-      const platform = ["chzzk", "cime", "soop"].includes(pl.platform) ? pl.platform : null;
-      if (!platform || (platform !== "soop" && !pl.accessToken) || (platform === "soop" && !pl.url)) return cb({ ok: false, error: "BAD_LINK" });
+      const platform = ["chzzk", "cime", "soop", "twitch"].includes(pl.platform) ? pl.platform : null;
+      if (!platform || (platform !== "soop" && platform !== "twitch" && !pl.accessToken) || ((platform === "soop" || platform === "twitch") && !pl.url)) return cb({ ok: false, error: "BAD_LINK" });
       if (st.link.status === "connecting" && now() - (room.linkAt || 0) < 30000) return cb({ ok: false, error: "BUSY" });
       room.linkAt = now(); st.link = { status: "connecting", platform, nickname: null, donation: false, error: null }; emitState(io, room);
       const key = "dw_fl_" + room.inviteCode; // 대전쟁과 같은 보호(dw_ 시작 → 공개 주소로 못 끊음·동시 연결 제한)
       try {
-        const res = await HOOKS.linkChat({ platform, key, accessToken: platform === "soop" ? null : String(pl.accessToken), soopUrl: platform === "soop" ? String(pl.url).slice(0, 200) : null, channelId: pl.channelId ? String(pl.channelId) : null, nickname: pl.nickname ? String(pl.nickname).slice(0, 30) : null, hostUserId: me.id, roomCode: room.inviteCode, contentMode: "flick",
+        const res = await HOOKS.linkChat({ platform, key, accessToken: (platform === "soop" || platform === "twitch") ? null : String(pl.accessToken), soopUrl: (platform === "soop" || platform === "twitch") ? String(pl.url).slice(0, 200) : null, channelId: pl.channelId ? String(pl.channelId) : null, nickname: pl.nickname ? String(pl.nickname).slice(0, 30) : null, hostUserId: me.id, roomCode: room.inviteCode, contentMode: "flick",
           onDonation: (d) => onPlatformDonation(io, room, platform, d), onChat: (m) => { if (rooms.get(room.id) === room) onViewerChat(io, room, m); },
           onClose: () => { if (rooms.get(room.id) !== room) return; st.link = { ...st.link, status: "error", donation: false, error: "연결이 끊겼어요 (방송 종료 등) — 다시 연결해 주세요" }; emitState(io, room); } });
         if (rooms.get(room.id) !== room) { try { HOOKS.unlinkChat?.(key); } catch {} return cb({ ok: false, error: "ROOM_CLOSED" }); }

@@ -316,14 +316,14 @@ export function registerTrap(io, supabaseAdmin, hooks = {}) {
     }));
     socket.on("tf:streamLink", guard(async (pl, cb) => {
       const r = hostRoom(cb, { allowPlaying: true }); if (!r) return; if (!HOOKS.linkChat) return cb({ ok: false, error: "NO_LINKER" });
-      const platform = ["chzzk", "cime", "soop"].includes(pl.platform) ? pl.platform : null;
-      if (!platform || (platform !== "soop" && !pl.accessToken) || (platform === "soop" && !pl.url)) return cb({ ok: false, error: "BAD_LINK" });
+      const platform = ["chzzk", "cime", "soop", "twitch"].includes(pl.platform) ? pl.platform : null;
+      if (!platform || (platform !== "soop" && platform !== "twitch" && !pl.accessToken) || ((platform === "soop" || platform === "twitch") && !pl.url)) return cb({ ok: false, error: "BAD_LINK" });
       if (r.stream.link.status === "connecting" && now() - (r.linkAt || 0) < 30000) return cb({ ok: false, error: "BUSY" });
       r.linkAt = now(); r.stream.link = { status: "connecting", platform, nickname: null, error: null }; emitRoom(io, r);
       const key = "dw_tf_" + r.inviteCode;
       const onChat = (m) => { try { let text = [m?.content, m?.message, m?.msg, m?.text].find(v => typeof v === "string"); if (!text) return; text = text.trim().replace(/^！/, "!"); const mm = /^!([1-4])$/.exec(text); if (!mm || !r.gv || r.game?.phase !== "run") return; let prof = m?.profile; if (typeof prof === "string") { try { prof = JSON.parse(prof); } catch { prof = null; } } const id = String(m?.senderChannelId ?? m?.uid ?? prof?.nickname ?? "").slice(0, 64); if (!id || r.gv.chat.size > 5000) return; r.gv.chat.set(id, Number(mm[1]) - 1); } catch {} };
       try {
-        const res = await HOOKS.linkChat({ platform, key, accessToken: platform === "soop" ? null : String(pl.accessToken), soopUrl: platform === "soop" ? String(pl.url).slice(0, 200) : null, channelId: pl.channelId ? String(pl.channelId) : null, nickname: pl.nickname ? String(pl.nickname).slice(0, 30) : null, hostUserId: me.id, roomCode: r.inviteCode, contentMode: "trap",
+        const res = await HOOKS.linkChat({ platform, key, accessToken: (platform === "soop" || platform === "twitch") ? null : String(pl.accessToken), soopUrl: (platform === "soop" || platform === "twitch") ? String(pl.url).slice(0, 200) : null, channelId: pl.channelId ? String(pl.channelId) : null, nickname: pl.nickname ? String(pl.nickname).slice(0, 30) : null, hostUserId: me.id, roomCode: r.inviteCode, contentMode: "trap",
           onDonation: () => {}, onChat, onClose: () => { if (rooms.get(r.id) !== r) return; r.stream.link = { ...r.stream.link, status: "error", error: "연결이 끊겼어요 — 다시 연결해 주세요" }; emitRoom(io, r); } });
         if (rooms.get(r.id) !== r) { try { HOOKS.unlinkChat?.(key); } catch {} return cb({ ok: false, error: "ROOM_CLOSED" }); }
         r.stream.link = { status: res.ok ? "connected" : "error", platform, nickname: String(res.nickname || pl.nickname || "").slice(0, 30) || null, error: res.ok ? null : String(res.error || "연결 실패").slice(0, 120) };

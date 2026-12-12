@@ -26,7 +26,7 @@ export function registerChatRelay(io, hooks = {}, cfg) {
       try {
         let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } } if (!d || typeof d !== "object") return;
         const p = linkPlat; let amount = null;
-        if (p === "chzzk") amount = parseAmount(String(d.payAmount ?? "").replace(/[,\s]/g, ""));
+        if (p === "chzzk" || p === "twitch") amount = parseAmount(String(d.payAmount ?? "").replace(/[,\s]/g, ""));
         else if (p === "soop") { const n = Number(d.balloons); amount = Number.isSafeInteger(n) && n > 0 ? parseAmount(n * 100) : null; }
         else if (p === "cime") { const n = Number(String(d.payAmountNumber ?? d.payAmount ?? "").replace(/[,\s]/g, "")); amount = Number.isSafeInteger(n) ? parseAmount(n) : null; }
         if (amount === null || !(amount > 0)) return;
@@ -59,11 +59,11 @@ export function registerChatRelay(io, hooks = {}, cfg) {
       try {
         if (!hooks.linkChat) return cb({ ok: false, error: "NO_LINKER" });
         if (linking && now() - linking < 30000) return cb({ ok: false, error: "BUSY" });
-        const platform = ["chzzk", "cime", "soop"].includes(pl.platform) ? pl.platform : null;
-        if (!platform || (platform !== "soop" && !str(pl.accessToken)) || (platform === "soop" && !str(pl.url))) return cb({ ok: false, error: "BAD_LINK" });
+        const platform = ["chzzk", "cime", "soop", "twitch"].includes(pl.platform) ? pl.platform : null;
+        if (!platform || (platform !== "soop" && platform !== "twitch" && !str(pl.accessToken)) || ((platform === "soop" || platform === "twitch") && !str(pl.url))) return cb({ ok: false, error: "BAD_LINK" });
         if (linked) unlink();
         linking = now(); linkPlat = platform;
-        const res = await hooks.linkChat({ platform, key, accessToken: platform === "soop" ? null : str(pl.accessToken).slice(0, 2000), soopUrl: platform === "soop" ? str(pl.url).slice(0, 200) : null,
+        const res = await hooks.linkChat({ platform, key, accessToken: (platform === "soop" || platform === "twitch") ? null : str(pl.accessToken).slice(0, 2000), soopUrl: (platform === "soop" || platform === "twitch") ? str(pl.url).slice(0, 200) : null,
           channelId: str(pl.channelId).slice(0, 100) || null, nickname: str(pl.nickname).slice(0, 30) || null, hostUserId: me.isGuest ? null : me.id, roomCode: key, contentMode: cfg.mode,
           onDonation, onChat, onClose: () => { linked = false; socket.emit(P + ":linkLost", {}); } });
         linking = 0;
@@ -72,7 +72,7 @@ export function registerChatRelay(io, hooks = {}, cfg) {
         if (linked) {
           info = { platform, channelId: str(res.channelId).slice(0, 100) || null, nick: str(res.nickname).slice(0, 30) || str(pl.nickname).slice(0, 30) || null, at: now() }; seen = new Map();
           // 치지직·씨미: 화면이 보낸 채널 번호는 믿지 않음 → 토큰으로 플랫폼에 직접 물어본 "내 채널"만 (다른 방송 명예의 전당 사칭 막기). 못 물어보면 저장만 끔
-          if (hooks.saveResult && platform !== "soop") { const who = hooks.whoAmI ? await hooks.whoAmI(platform, str(pl.accessToken)).catch(() => null) : null; info.channelId = who?.channelId || null; if (who?.nickname) info.nick = who.nickname; }
+          if (hooks.saveResult && platform !== "soop" && platform !== "twitch") { const who = hooks.whoAmI ? await hooks.whoAmI(platform, str(pl.accessToken)).catch(() => null) : null; info.channelId = who?.channelId || null; if (who?.nickname) info.nick = who.nickname; }
         }
         cb(res?.ok ? { ok: true, nickname: str(res.nickname).slice(0, 30) || str(pl.nickname).slice(0, 30), channelId: info?.channelId || null } : { ok: false, error: String(res?.error || "연결 실패").slice(0, 120) });
       } catch (e) { linking = 0; cb({ ok: false, error: String(e?.message || e).slice(0, 120) }); }

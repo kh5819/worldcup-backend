@@ -129,7 +129,7 @@ function onPlatformDonation(io, r, platform, raw) {
   let data = raw; if (typeof data === "string") { try { data = JSON.parse(data); } catch { return; } }
   if (!data || typeof data !== "object" || ROOMS.get(r.code) !== r || !r.st) return;
   let amount = null;
-  if (platform === "chzzk") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));
+  if (platform === "chzzk" || platform === "twitch") amount = parseAmount(String(data.payAmount ?? "").replace(/[,\s]/g, ""));
   else if (platform === "soop") { const n = Number(data.balloons); amount = Number.isSafeInteger(n) && n > 0 ? parseAmount(n * SOOP_BALLOON_KRW) : null; }
   else if (platform === "cime") { const beam = Number(String(data.payAmountNumber ?? data.payAmount ?? "").replace(/[,\s]/g, "")); amount = Number.isSafeInteger(beam) ? parseAmount(beam) : null; }
   if (amount === null) return;
@@ -285,11 +285,11 @@ export function registerZero(io, supabaseAdmin, hooks = {}) {
     on("zero:voteNow", (p, reply) => { const r = myRoom(p.code); if (!r || !r.st || r.host !== uid || !r.S) return reply({ ok: false, err: "host" }); if (r.st.vote) return reply({ ok: false, err: "voting" }); reply({ ok: openVote(io, r, ["supply", "env", "focus", "event"].includes(p.kind) ? p.kind : "supply") }); });
     on("zero:streamLink", async (p, reply) => {
       const r = myRoom(p.code); if (!r || !r.st || r.host !== uid) return reply({ ok: false, err: "host" }); if (!HOOKS.linkChat) return reply({ ok: false, err: "nolinker" });
-      const platform = ["chzzk", "cime", "soop"].includes(p.platform) ? p.platform : null; if (!platform) return reply({ ok: false, err: "platform" });
-      if (platform === "soop" ? !p.url : !p.accessToken) return reply({ ok: false, err: "token" });
+      const platform = ["chzzk", "cime", "soop", "twitch"].includes(p.platform) ? p.platform : null; if (!platform) return reply({ ok: false, err: "platform" });
+      if ((platform === "soop" || platform === "twitch") ? !p.url : !p.accessToken) return reply({ ok: false, err: "token" });
       const key = "dw_zr_" + r.code; r.st.link = { status: "connecting", platform, nickname: null, donation: false, error: null }; emitRoom(io, r);
       try {
-        const res = await HOOKS.linkChat({ platform, key, accessToken: platform === "soop" ? null : String(p.accessToken), soopUrl: platform === "soop" ? String(p.url).slice(0, 200) : null, channelId: p.channelId ? String(p.channelId) : null, nickname: p.nickname ? String(p.nickname).slice(0, 30) : null, hostUserId: me.isGuest ? null : uid, roomCode: r.code, contentMode: "zero",
+        const res = await HOOKS.linkChat({ platform, key, accessToken: (platform === "soop" || platform === "twitch") ? null : String(p.accessToken), soopUrl: (platform === "soop" || platform === "twitch") ? String(p.url).slice(0, 200) : null, channelId: p.channelId ? String(p.channelId) : null, nickname: p.nickname ? String(p.nickname).slice(0, 30) : null, hostUserId: me.isGuest ? null : uid, roomCode: r.code, contentMode: "zero",
           onDonation: (d) => onPlatformDonation(io, r, platform, d), onChat: (evt) => onPlatformChat(io, r, evt),
           onClose: () => { if (ROOMS.get(r.code) !== r) return; r.st.link = { ...r.st.link, status: "error", donation: false, error: "연결이 끊겼어요 — 다시 연결해 주세요" }; emitRoom(io, r); } });
         r.st.link = { status: res.ok ? "connected" : "error", platform, nickname: String(res.nickname || p.nickname || "").slice(0, 30) || null, donation: !!res.donationSubscribed, error: res.ok ? (res.donationSubscribed ? null : res.donationError || "후원 구독 실패") : String(res.error || "연결 실패").slice(0, 120) };

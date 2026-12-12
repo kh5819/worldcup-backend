@@ -76,7 +76,7 @@ export function createStream(payload, data) {
   const st = {
     kind: KINDS.includes(payload?.kind) ? payload.kind : "svs",
     title: String(payload?.title || "").replace(/[<>\u0000-\u001f]/g, "").slice(0, 40) || "플듀 운빨 대전쟁 방송",
-    platform: ["chzzk", "cime", "soop", "none"].includes(payload?.platform) ? payload.platform : "none",
+    platform: ["chzzk", "cime", "soop", "twitch", "none"].includes(payload?.platform) ? payload.platform : "none",
     settings: sanitizeSettings(payload?.settings || {}, D.settings),
     rules: sanitizeRules(payload?.rules?.length ? payload.rules : D.rules, data),
     ovKey: crypto.randomBytes(12).toString("hex"),
