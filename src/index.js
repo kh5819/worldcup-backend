@@ -3116,6 +3116,24 @@ app.get("/history", requireAuth, async (req, res) => {
 });
 
 // GET /history/best — 최고 기록
+// 내 기록 삭제 (2026-12-12) — 본인 play_history 만 지움. 플레이 수·랭킹·완주 수(content_events 등)는 그대로.
+// type: all | worldcup | quiz | balance
+app.delete("/history", requireAuth, async (req, res) => {
+  try {
+    const type = String(req.query.type || "all");
+    if (!["all", "worldcup", "quiz", "balance"].includes(type)) return res.status(400).json({ ok: false, error: "BAD_TYPE" });
+    let q = supabaseAdmin.from("play_history").delete({ count: "exact" }).eq("user_id", req.user.id);
+    if (type !== "all") q = q.eq("content_type", type);
+    const { error, count } = await q;
+    if (error) { console.error("[DELETE /history]", error.message); return res.status(500).json({ ok: false, error: "DELETE_FAILED" }); }
+    console.log(`[DELETE /history] user_id=${req.user.id} type=${type} deleted=${count}`);
+    return res.json({ ok: true, deleted: count || 0 });
+  } catch (e) {
+    console.error("[DELETE /history] 예외", e?.message);
+    return res.status(500).json({ ok: false, error: "DELETE_FAILED" });
+  }
+});
+
 app.get("/history/best", requireAuth, async (req, res) => {
   // 캐시 무효화 (304 방지)
   res.set({
