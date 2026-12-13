@@ -67,6 +67,7 @@ import { registerAppleMulti } from "./apple-multi.js";
 import { registerBlockBlastMulti } from "./blockblast-multi.js";
 import { registerBlockRoyale } from "./blockroyale-multi.js";
 import { registerAugScores } from "./aug-scores.js";
+import { registerAppPurchases } from "./app-purchases.js";
 import { registerGameRank } from "./game-rank.js"; // 증강 2048·벽돌깨기 랭킹 (2026-11-18)
 import { registerDuoWars } from "./duowars.js"; // 플듀 대전쟁 (2026-11-13)
 import { registerYacht } from "./yacht.js"; // 플듀 증강 야추 (2026-11-15)
@@ -11350,6 +11351,7 @@ registerZombie(io, supabaseAdmin, app, { getOptionalUser });
 registerBungeo(io, supabaseAdmin, app, { getOptionalUser });
 registerNunchi(io, supabaseAdmin, app, { getOptionalUser });
 registerFear(io, supabaseAdmin, app, { getOptionalUser });
+registerAppPurchases(app, supabaseAdmin, { getOptionalUser, requireAuth });   // 앱 광고 제거 구매를 계정에 저장 (/app/noads/*)
 registerAccountDelete(app, supabaseAdmin, { requireAuth, supabaseUrl: process.env.SUPABASE_URL, anonKey: process.env.SUPABASE_ANON_KEY });   // 회원탈퇴 (/account/delete/request → confirm)   // 플듀 좀비 생존 진단소 (zom:* · /zom/* · 방송 진단소 만들면 admin 기록 platform "zombie")
 // 플듀 심리전 능력 진단소 — mind:* / mm:* / mbc:* / ability:* 이벤트 + /mind/* REST, 상태·정답·AI는 서버만
 registerAbility(io, supabaseAdmin);   // 플듀 종합 능력 프로필 (심리전 진단소 삭제 11-11 — 프로필만 남김)
