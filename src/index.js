@@ -72,6 +72,7 @@ import { registerBlockBlastMulti } from "./blockblast-multi.js";
 import { registerBlockRoyale } from "./blockroyale-multi.js";
 import { registerAugScores } from "./aug-scores.js";
 import { registerAppPurchases } from "./app-purchases.js";
+import { registerGrowth } from "./gz-growth.js"; // 게임천국 레벨·도감·미션 (2026-12-14)
 import { registerGameRank } from "./game-rank.js"; // 증강 2048·벽돌깨기 랭킹 (2026-11-18)
 import { registerDuoWars } from "./duowars.js"; // 플듀 대전쟁 (2026-11-13)
 import { registerYacht } from "./yacht.js"; // 플듀 증강 야추 (2026-11-15)
@@ -11308,6 +11309,7 @@ registerAppleMulti(io, supabaseAdmin);
 registerBlockBlastMulti(io, supabaseAdmin);
 registerBlockRoyale(io, supabaseAdmin, app);
 registerAugScores(app, supabaseAdmin, { getOptionalUser }); // 증강 모드 랭킹(사과·블록블래스트) 2026-11-16
+registerGrowth(app, supabaseAdmin, { requireAuth, io }); // 게임천국 레벨·도감·미션
 registerGameRank(app, supabaseAdmin, { getOptionalUser }); // 증강 2048·벽돌깨기 랭킹 (회원+게스트, 혼자 기록은 서버가 다시 돌려 확인)
 registerDuoWars(io, supabaseAdmin, { linkChat: (o) => _dwLinkChat(o), unlinkChat: (k) => _dwUnlinkChat(k), logStreamer: (o) => _logStreamerChat(o) }); // 플듀 대전쟁 (스트리머 모드: 채팅·후원 연결)
 registerPublicRooms(app, io);
