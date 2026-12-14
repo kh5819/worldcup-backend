@@ -1,10 +1,14 @@
+import { installBatch } from "./sock-batch.js";
+import { registerModeration } from "./moderation.js";
+import { checkSolo } from "./score-verify.js";
 import "dotenv/config";
 import http from "http";
 import net from "node:net";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import { verifyGuest, guestConnected, guestGone, guestHttp, guardGuestPayload } from "./guest-auth.js";
 import { Server } from "socket.io";
 import { createClient } from "@supabase/supabase-js";
 import { v4 as uuidv4 } from "uuid";
@@ -119,6 +123,7 @@ process.on("uncaughtException", (err) => {
 const app = express();
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true, limit: "5mb" }));
+app.use(guestHttp((req) => primaryIp(req.headers, req.socket?.remoteAddress))); // 남의 손님 번호로 기록을 열거나 저장하지 못하게
 
 // ── Security headers (helmet) ──
 app.use(helmet({
@@ -171,6 +176,7 @@ app.get("/health", (req, res) => {
 const restLimiter = rateLimit({
   windowMs: 60 * 1000,  // 1분
   max: 300,             // IP당 300 req/min (auth 초기화 + admin 다건 호출 + 공유 IP 대응)
+  keyGenerator: limiterKey, // 중간 서버 주소가 아니라 실제 이용자 주소로 셈 (2026-12-14)
   standardHeaders: true,
   legacyHeaders: false,
   message: { ok: false, error: "RATE_LIMITED" },
@@ -179,12 +185,19 @@ const restLimiter = rateLimit({
 });
 app.use(restLimiter);
 
+// ── 혼자 하기 점수 저장: 같은 주소에서 10분에 60번까지 (기록 도배 막기. 한 판이 짧아도 1분 넘게 걸려 정상 이용은 안 걸림) ──
+app.use(rateLimit({
+  windowMs: 10 * 60 * 1000, max: 60, keyGenerator: limiterKey, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: "RATE_LIMITED" },
+  skip: (req) => req.method !== "POST" || !/^\/(merge|dodge|apple|blockblast)\/score$/.test(req.path),
+}));
+
 // ── /api/proxy-image 전용 rate limiter ──
 // 대형 월드컵(1000+장) 1회 저장 시 후보 수만큼 호출되므로 전역 300/분과 별도로 상향.
 // requireAuth 뒤에서만 도달하는 로그인 전용 엔드포인트라 버스트 허용해도 안전.
 const proxyImageLimiter = rateLimit({
   windowMs: 60 * 1000,  // 1분
   max: 1500,            // IP당 1500 req/min — 1025장 통합 월드컵도 1회 저장으로 완료
+  keyGenerator: limiterKey,
   standardHeaders: true,
   legacyHeaders: false,
   message: { ok: false, error: "RATE_LIMITED" },
@@ -229,6 +242,7 @@ function primaryIp(headers, fallback) {
   if (xff.length) return xff[0];
   return String(fallback || "").replace(/^::ffff:/, "").trim();
 }
+function limiterKey(req) { const ip = primaryIp(req.headers, req.socket?.remoteAddress) || "unknown"; return ipKeyGenerator(ip); } // IPv6 는 대역으로 묶음
 // 내부망/프록시 IP 는 기록·차단 대상에서 제외 (잘못 막으면 전원 차단됨)
 function isPrivateIp(ip) {
   return !ip || /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd]|fe80)/i.test(ip);
@@ -3290,8 +3304,9 @@ const io = new Server(server, {
 });
 // 게임 모듈마다 io.on("connection") 1개씩 등록(시작 시 1회) → 기본 한도 10 초과 경고 방지
 io.sockets.setMaxListeners(80);
+installBatch(io); // 이진 소식을 한 번에 보내 서버 부담 줄이기
 // 소켓 하나에도 게임 모듈마다 disconnect 처리 1개씩 붙음(게임 10개 넘음) → 연결마다 뜨던 한도 경고 방지 (2026-11-17)
-io.on("connection", (s) => { try { s.setMaxListeners(60); } catch (_) {} });
+io.on("connection", (s) => { try { s.setMaxListeners(120); } catch (_) {} });
 
 
 
@@ -10553,7 +10568,7 @@ function doQuizReveal(room) {
 //  3) 플레이 차단 IP는 방 만들기·들어가기·관전 불가 (솔로·접속 자체는 허용)
 //  4) 방 만들기 도배 제한
 const SOCK_MAX_PER_IP = Number(process.env.SOCK_MAX_PER_IP || 1500); // 봇 폭주 방지용 (방송 시청자·통신사 공유 IP 고려해 아주 넉넉히)
-const ROOM_MAX_PER_IP = Number(process.env.ROOM_MAX_PER_IP || 8);
+const ROOM_MAX_PER_IP = Number(process.env.ROOM_MAX_PER_IP || 20);
 const BROADCAST_PREFIXES = new Set(["fbc", "kbc", "lbc", "lgb", "sbc"]); // 방송 모드 (시청자 참여)
 const _sockByIp = new Map();      // ip -> Set(socket)
 const ROOM_EVENT_RE = /^(room:(create|join)|[a-z]+:(createRoom|joinRoom|create|join|rejoin|watch)|[a-z]+:bc:(create|join|watch))$/;
@@ -10582,8 +10597,11 @@ io.use(async (socket, next) => {
         return next(new Error("UNAUTHORIZED"));
       }
       if (guestId.length > 80) return next(new Error("UNAUTHORIZED"));
+      if (!verifyGuest(guestId, socket.handshake.auth?.guestKey, ipKey)) return next(new Error("GUEST_TAKEN")); // 번호만 아는 다른 사람이 자리를 가져가는 것 막기
+      guestConnected(guestId); socket.on("disconnect", () => guestGone(guestId));
       socket.user = { id: guestId, isGuest: true, isAdmin: false };
     }
+    guardGuestPayload(socket, ipKey);
     _attachRoomGuard(socket);
     next();
   } catch {
@@ -10629,11 +10647,16 @@ function _attachRoomGuard(socket) {
       }
       if (ids.size >= ROOM_MAX_PER_IP) return deny("TOO_MANY_FROM_IP", "같은 곳에서 게스트로 너무 많이 들어왔어요. 로그인하면 들어갈 수 있어요.");
     }
-    // 방 만들기 도배 막기: 게스트 IP당 10분 6개 / 회원 10분 15개
+    // 방 만들기 도배 막기: 손님 한 명 10분 10개 + 같은 주소 손님 전체 40개(휴대폰 인터넷은 주소를 나눠 씀) / 회원 10분 15개
     if (/:(createRoom|create)$/.test(ev) && !socket.user?.isAdmin) {
-      const key = socket.user?.isGuest ? `g:${ip}` : `u:${uid}`;
+      const key = socket.user?.isGuest ? `g:${uid}` : `u:${uid}`;
       const lim = socket.user?.isGuest ? 10 : 15;
       const t = Date.now();
+      if (socket.user?.isGuest && !priv) {
+        const ipArr = (_roomCreateHits.get(`ip:${ip}`) || []).filter(x => t - x < 600_000);
+        if (ipArr.length >= 40) return deny("RATE_LIMITED", "방을 너무 많이 만들었어요. 잠시 후 다시 해주세요.");
+        ipArr.push(t); _roomCreateHits.set(`ip:${ip}`, ipArr);
+      }
       const arr = (_roomCreateHits.get(key) || []).filter(x => t - x < 600_000);
       if (arr.length >= lim) return deny("RATE_LIMITED", "방을 너무 많이 만들었어요. 잠시 후 다시 해주세요.");
       arr.push(t); _roomCreateHits.set(key, arr);
@@ -10649,17 +10672,23 @@ const _roomCreateHits = new Map(); // key -> [ts]
 // Socket.IO 이벤트 rate-limit (IP 기준, 슬라이딩 윈도)
 // =========================
 const SOCKET_RATE_WINDOW = 10_000; // 10초
-const SOCKET_RATE_MAX = 30;        // 10초당 30 이벤트
+const SOCKET_RATE_MAX = 30;        // 한 사람 10초당 30 이벤트
+const SOCKET_RATE_IP_MAX = 600;    // 같은 주소 전체 10초당 (집·학교·휴대폰 인터넷은 여러 명이 같은 주소)
 const _socketHits = new Map();     // ip → { ts[], blocked }
 
 function socketRateLimited(socket) {
-  const ip = socket.handshake.address;
+  const ip = _sockIp(socket);
+  const person = _rateHit(`p:${socket.user?.id || socket.id}`, SOCKET_RATE_MAX, socket);
+  const shared = _rateHit(`ip:${ip}`, SOCKET_RATE_IP_MAX, socket);
+  return person || shared;
+}
+function _rateHit(ip, max, socket) {
   let bucket = _socketHits.get(ip);
   if (!bucket) { bucket = { ts: [], blocked: false }; _socketHits.set(ip, bucket); }
   const now = Date.now();
   bucket.ts = bucket.ts.filter(t => now - t < SOCKET_RATE_WINDOW);
   bucket.ts.push(now);
-  if (bucket.ts.length > SOCKET_RATE_MAX) {
+  if (bucket.ts.length > max) {
     if (!bucket.blocked) {
       bucket.blocked = true;
       console.warn(`[RATE] socket rate-limited ip=${ip} userId=${socket.user?.id}`);
@@ -16238,7 +16267,8 @@ app.post("/apple/score", async (req, res) => {
     if (durationSec < 5) flagged = true;
     if (durationSec > 125) flagged = true;
     if (applesCleared > 170) flagged = true;
-    if (score > applesCleared * 10 + 100) flagged = true; // 콤보 가중 상한 가드
+    const vSolo = checkSolo("apple", body, userId); if (!vSolo.ok) flagged = true; // 지운 칸으로 다시 계산
+    if (!vSolo.checked && score > applesCleared * 10 + 100) flagged = true; // 콤보 가중 상한 가드
     if (maxCombo > 50) flagged = true;
 
     // 기존 row 조회 → 최고점 비교
@@ -16448,6 +16478,7 @@ app.post("/blockblast/score", async (req, res) => {
     if (blocksPlaced > durationSec * 30 + 100) flagged = true; // 초당 30 블록 이상 = 의심
     if (maxCombo > 50) flagged = true;
     if (linesCleared > blocksPlaced * 5 + 50) flagged = true; // 블록당 5줄 이상 = 의심
+    if (!checkSolo("block", body, userId).ok) flagged = true; // 놓은 블록으로 다시 계산
 
     const { data: existing } = await supabaseAdmin
       .from("blockblast_scores")
@@ -16589,6 +16620,7 @@ async function refreshRecentPlays() {
 refreshRecentPlays();                              // 부팅 시 1회
 setInterval(refreshRecentPlays, 60 * 60 * 1000);   // 이후 1시간마다
 
+const _shutdown = registerModeration(io, supabaseAdmin); process.on("SIGTERM", _shutdown); // 신고·차단, 새로 배포할 때 미리 알림
 server.listen(process.env.PORT || 3001, () => {
   console.log(`Backend listening on http://localhost:${process.env.PORT || 3001}`);
 });

@@ -25,7 +25,7 @@ export class World {
     this.rng = mulberry((o.seed ^ 0x9e3779b9) >>> 0);
     this.t = 0; this.tick = 0; this.status = "play"; this.paused = false; this.result = null; this.len = o.len || GAME_LEN;
     this.F = new Map(); this.fidSeq = 1; this.botSeq = 100; this.npcSeq = 900; this.decoySeq = 1000;
-    this.pel = new Map(); this.pelSeq = 1; this.pg = new Array(GW * GH); for (let i = 0; i < this.pg.length; i++) this.pg[i] = [];
+    this.pel = new Map(); this.pelSeq = 1; this.pg = new Array(GW * GH); for (let i = 0; i < this.pg.length; i++) this.pg[i] = []; this.pgAt = new Float64Array(GW * GH); this.pgN = 0; // pgAt: 칸마다 마지막으로 먹이가 생긴 순번
     this.krill = []; this.krillSeq = 1; this.kg = new Array(GW * GH); for (let i = 0; i < this.kg.length; i++) this.kg[i] = [];
     this.jellies = []; this.whirl = null; this.boss = null; this.bossKind = BOSS_IDS[Math.floor(mulberry((o.seed * 3 + 1) >>> 0)() * BOSS_IDS.length)]; this.bossDone = false; this.bossResult = null;
     this.ev = []; this.gev = []; this.gone = []; // gone: [pelletId, eaterFid] 이번 틱에 사라진 먹이
@@ -81,7 +81,7 @@ export class World {
     if (mid) { this.balanceBots(); if (this.aug) this.checkOffer(F); }
     return F;
   }
-  removeHuman(id) { const F = this.fishById(id); if (F) { this.dropRemains(F, 0.6); this.F.delete(F.fid); this.rosterVer++; this.balanceBots(); } }
+  removeHuman(id) { const F = this.fishById(id); if (F) { this.dropRemains(F, 0.6); this.F.delete(F.fid); this.rk = null; this.rosterVer++; this.balanceBots(); } }
   fishById(id) { for (const F of this.F.values()) if (F.id === id) return F; return null; }
   humanCount() { let n = 0; for (const F of this.F.values()) if (F.human && !F.left) n++; return n; }
   balanceBots() {
@@ -118,7 +118,7 @@ export class World {
   addPel(x, y, type, v) {
     if (this.pel.size > 4200) return null;
     const p = { id: this.pelSeq++, x: Math.round(x), y: Math.round(y), type, v: v ?? FOOD[type].m, c: 0, i: 0 };
-    p.c = this.pcell(p.x, p.y); const cell = this.pg[p.c]; p.i = cell.length; cell.push(p); this.pel.set(p.id, p);
+    p.c = this.pcell(p.x, p.y); const cell = this.pg[p.c]; p.i = cell.length; cell.push(p); this.pel.set(p.id, p); this.pgAt[p.c] = ++this.pgN;
     if (this.pelSeq > 0xfffffff0) this.pelSeq = 1;
     return p;
   }
@@ -176,7 +176,7 @@ export class World {
   }
   // ---------- 틱 ----------
   step() {
-    if (this.status !== "play") return;
+    this.rk = null; if (this.status !== "play") return;
     this.ev.length = 0; this.gev.length = 0; this.gone.length = 0;
     if (this.paused) { for (const F of this.F.values()) F.in.btn = 0; this.checkPicks(); return; } // 고르는 동안 누른 버튼은 버림 (고른 뒤 갑자기 돌진하지 않게)
     const dt = TICK; this.t += dt; this.tick++;
@@ -708,7 +708,10 @@ export class World {
     for (let i = 0; i < this.gone.length; i += 2) { const id = this.gone[i]; if (known.has(id)) { known.delete(id); rm.push(id, this.gone[i + 1]); } }
     if (this.tick % 10 === 0) { for (const id of known) { const p = this.pel.get(id); if (!p || !inV(p.x, p.y, 420)) { known.delete(id); rm.push(id, 0); } } }
     { const gx0 = clamp(((x0 - 60) / GRID) | 0, 0, GW - 1), gx1 = clamp(((x1 + 60) / GRID) | 0, 0, GW - 1), gy0 = clamp(((y0 - 60) / GRID) | 0, 0, GH - 1), gy1 = clamp(((y1 + 60) / GRID) | 0, 0, GH - 1);
-      for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) for (const p of this.pg[gy * GW + gx]) { if (known.has(p.id)) continue; if (add.length >= 900) break; known.add(p.id); add.push(p); } }
+      const q = known.q, seenN = q ? q[4] : -1; let full = false; // 지난번에 이미 본 칸이고 그 뒤로 새 먹이가 없으면 건너뜀 (결과는 전부 훑는 것과 같음)
+      for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) { const c = gy * GW + gx; if (q && this.pgAt[c] <= seenN && gx >= q[0] && gx <= q[1] && gy >= q[2] && gy <= q[3]) continue;
+        for (const p of this.pg[c]) { if (known.has(p.id)) continue; if (add.length >= 900) { full = true; break; } known.add(p.id); add.push(p); } }
+      known.q = full ? null : [gx0, gx1, gy0, gy1, this.pgN]; }
     const nf = fish.length + dec.length, buf = new ArrayBuffer(8 + nf * 14 + kr.length * 7 + add.length * 9 + (rm.length / 2) * 6), dv = new DataView(buf);
     dv.setUint16(0, nf, true); dv.setUint16(2, kr.length, true); dv.setUint16(4, add.length, true); dv.setUint16(6, rm.length / 2, true);
     let o = 8;
@@ -739,12 +742,13 @@ export class World {
     if (this.jellies.length) { const jl = []; for (const J of this.jellies) if (inV(J.x, J.y, 60)) jl.push([J.id, Math.round(J.x), Math.round(J.y), J.r | 0]); if (jl.length) j.jl = jl; }
     if (this.whirl) { const w = this.whirlArr(); j.wh = [Math.round(w[0]), Math.round(w[1]), +w[2].toFixed(2)]; }
     if (this.boss) { const B = this.boss, A = B.atk; j.bo = [B.kind, Math.round(B.x), Math.round(B.y), +B.ang.toFixed(3), Math.max(0, Math.round(B.hp)), Math.round(B.max), B.hurt > t ? 1 : 0, Math.max(0, Math.ceil(B.until - t)), A ? [A.k, +Math.max(0, A.warn - (t - A.t0)).toFixed(2), A.x !== undefined ? Math.round(A.x) : 0, A.y !== undefined ? Math.round(A.y) : 0, A.r || 0, A.pts ? A.pts.map(p => p.map(Math.round)) : 0] : 0]; }
-    if (this.tick % 10 === 0) { j.top = this.ranking().slice(0, 10).map(F => [F.fid, Math.round(F.state === "alive" ? F.m : 0), Math.round(F.x), Math.round(F.y)]); if (this.mode === "team") { const s = new Array(this.teams).fill(0); for (const F of this.F.values()) if (!F.npc && F.state === "alive") s[F.team] += F.m; j.ts = s.map(Math.round); } }
+    if (this.tick % 10 === 0) { j.top = this.rankNow().slice(0, 10).map(F => [F.fid, Math.round(F.state === "alive" ? F.m : 0), Math.round(F.x), Math.round(F.y)]); if (this.mode === "team") { const s = new Array(this.teams).fill(0); for (const F of this.F.values()) if (!F.npc && F.state === "alive") s[F.team] += F.m; j.ts = s.map(Math.round); } }
     if (me && me.b.sonar > t && this.tick % 4 === 0) j.son = [...this.F.values()].filter(F => F.state === "alive" && F !== me && !(F.b.invis > t)).map(F => [F.fid, Math.round(F.x), Math.round(F.y), Math.round(F.m)]);
     return { j, buf };
   }
+  rankNow() { return this.rk || (this.rk = this.ranking()); } // 보낼 때만 씀: 한 틱에 한 번만 줄 세우기
   hud(F) {
-    const t = this.t, rank = this.ranking(), ri = rank.indexOf(F);
+    const t = this.t, rank = this.rankNow(), ri = rank.indexOf(F);
     return { m: Math.round(F.m), best: Math.round(F.best), e: F.eats, k: F.food, d: F.deaths, a: F.augs, s: [...F.syn], act: F.act, cd: [Math.max(0, +F.dashCd.toFixed(1)), Math.max(0, +F.acd[0].toFixed(1)), Math.max(0, +F.acd[1].toFixed(1))],
       pk: F.pend.map(p => ({ n: p.n, kind: p.kind, opts: p.opts, multi: p.multi })), rk: ri + 1, n: rank.length, st: F.state, rs: F.state === "dead" ? +Math.max(0, F.deadT).toFixed(1) : 0, kl: F.state === "dead" ? F.killer : 0, lm: F.lastMass || 0,
       ar: F.augs.includes("a05") ? Math.max(0, Math.ceil(F.armorAt - t)) : -1, bb: F.augs.includes("a28") ? Math.max(0, Math.ceil(F.bubbleAt - t)) : -1, next: this.aug && F.augs.length + F.pend.length < MAX_AUGS ? AUG_AT[F.augs.length + F.pend.length] : 0,

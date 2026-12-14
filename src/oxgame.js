@@ -117,6 +117,13 @@ function publicRoom(room) {
   };
 }
 
+// 게임 중 돌아온 사람에게 지금 문제를 다시 보여 줌 (이미 답했으면 answered)
+function resumeInfo(room, uid) {
+  const rd = room.roundData;
+  if (room.status !== "playing" || !rd) return null;
+  return { phase: rd.phase, round: rd.startPayload || null, answered: rd.finished.has(uid) };
+}
+
 function broadcastRoomState(io, room) {
   io.to(socketRoomName(room.id)).emit("ox:roomState", publicRoom(room));
 }
@@ -159,7 +166,7 @@ function startNextRound(io, room) {
 
   const catLabel = effectiveCat === "custom" ? (CUSTOM_LABEL[room.lang] || CUSTOM_LABEL.ko) : (getOxCategoriesByLang(room.lang).find(c => c.id === effectiveCat)?.label || effectiveCat);
 
-  io.to(socketRoomName(room.id)).emit("ox:roundStart", {
+  room.roundData.startPayload = {
     roundIdx: room.currentRoundIdx,
     totalRounds: room.totalRounds,
     category: effectiveCat,
@@ -169,7 +176,8 @@ function startNextRound(io, room) {
     inputSec: room.inputSec,
     deadline: room.roundData.deadline,
     playerOrder: room.playerOrder,
-  });
+  };
+  io.to(socketRoomName(room.id)).emit("ox:roundStart", room.roundData.startPayload);
 
   clearRoundTimer(room);
   room.roundData.timer = setTimeout(() => {
@@ -452,19 +460,21 @@ export function registerOxGame(io, supabaseAdmin) {
         const roomId = oxInvites.get(code);
         const room = roomId ? oxRooms.get(roomId) : null;
         if (!room) return cb?.({ ok: false, error: "ROOM_NOT_FOUND" });
-        if (room.status !== "lobby") return cb?.({ ok: false, error: "GAME_ALREADY_STARTED" });
-        if (room.players.size >= room.maxPlayers) return cb?.({ ok: false, error: "ROOM_FULL" });
-
+        // 원래 이 방에 있던 사람은 게임 중이어도 다시 들어옴
         if (room.players.has(me.id)) {
           const p = room.players.get(me.id);
           p.connected = true;
           p.socketId = socket.id;
           socket.join(socketRoomName(roomId));
           oxUserRoom.set(me.id, roomId);
-          cb?.({ ok: true, roomId, inviteCode: room.inviteCode, room: publicRoom(room) });
+          cb?.({ ok: true, roomId, inviteCode: room.inviteCode, room: publicRoom(room), resume: resumeInfo(room, me.id) });
+          clearEmptyRoomTimer(room);
           broadcastRoomState(io, room);
           return;
         }
+
+        if (room.status !== "lobby") return cb?.({ ok: false, error: "GAME_ALREADY_STARTED" });
+        if (room.players.size >= room.maxPlayers) return cb?.({ ok: false, error: "ROOM_FULL" });
 
         let avatar = null;
         let nick = payload?.nickname;
@@ -664,9 +674,9 @@ export function registerOxGame(io, supabaseAdmin) {
       const room = roomId ? oxRooms.get(roomId) : null;
       if (!room) return cb?.({ ok: false, error: "NOT_IN_ROOM" });
       const p = room.players.get(me.id);
-      if (p) { p.socketId = socket.id; p.connected = true; }
+      if (p) { p.socketId = socket.id; p.connected = true; clearEmptyRoomTimer(room); broadcastRoomState(io, room); }
       socket.join(socketRoomName(room.id));
-      cb?.({ ok: true, room: publicRoom(room) });
+      cb?.({ ok: true, room: publicRoom(room), resume: resumeInfo(room, me.id) });
     });
 
     socket.on("disconnect", () => {
@@ -674,7 +684,7 @@ export function registerOxGame(io, supabaseAdmin) {
       const room = roomId ? oxRooms.get(roomId) : null;
       if (!room) return;
       const p = room.players.get(me.id);
-      if (!p) return;
+      if (!p || (p.socketId && p.socketId !== socket.id)) return; // 이미 새 연결로 돌아온 사람
       p.connected = false;
 
       if (room.status === "lobby") {

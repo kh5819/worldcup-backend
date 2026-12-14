@@ -425,7 +425,7 @@ export function registerGolf(io, supabaseAdmin) {
       const p = room.players.get(me.id);
       if (!p || p.status !== "playing" || p.holed) return;
       // 단순 stroke 카운트 업데이트 (클라가 보낸 strokes 반영)
-      p.strokes = Math.max(p.strokes, safeNumber(payload?.strokes, p.strokes));
+      p.strokes = Math.max(p.strokes + 1, safeNumber(payload?.strokes, p.strokes)); // 친 횟수는 서버가 셈
       p.lastActionMs = Date.now();
       socket.to(socketRoomName(room.id)).emit("golf:peerShot", {
         playerId: me.id,
@@ -485,8 +485,8 @@ export function registerGolf(io, supabaseAdmin) {
       const holeIndex = safeNumber(payload?.holeIndex, room.holeIndex);
       if (holeIndex !== room.holeIndex) return;  // 홀 mismatch 무시
 
-      const strokes = Math.max(1, safeNumber(payload?.strokes, p.strokes || 1));
-      const holeTime = Math.max(0, safeNumber(payload?.time, Date.now() - p.holeStartT));
+      const strokes = Math.max(1, p.strokes || 0, safeNumber(payload?.strokes, 1)); // 서버가 센 횟수보다 적게 보낼 수 없음
+      const srvTime = Date.now() - p.holeStartT, holeTime = Math.max(0, srvTime - 8000, safeNumber(payload?.time, srvTime)); // 시간도 서버 시계와 크게 다르면 서버 값
 
       p.holed = true;
       p.strokes = strokes;

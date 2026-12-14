@@ -7,6 +7,7 @@
 //   - 'merge:*' 이벤트 prefix, socket room name = `merge:${roomId}`
 // =========================
 
+import { paced } from "./score-verify.js";
 const mergeRooms = new Map();      // roomId → room
 const mergeInvites = new Map();    // inviteCode → roomId
 const mergeUserRoom = new Map();   // userId → roomId
@@ -433,7 +434,7 @@ export function registerMerge(io, supabaseAdmin) {
       if (now - p.lastScoreEmit < PEER_UPDATE_THROTTLE_MS) return;
       p.lastScoreEmit = now;
 
-      p.score = safeNumber(payload?.score, p.score);
+      p.score = paced("merge", payload?.score, room.startedAt, p.score);
       p.maxStage = Math.max(1, Math.min(11, safeNumber(payload?.maxStage, p.maxStage)));
       p.combo = Math.max(1.0, Math.min(3.0, safeNumber(payload?.combo, p.combo)));
       p.comboMax = Math.max(p.comboMax, safeNumber(payload?.comboMax, p.comboMax));
@@ -552,7 +553,7 @@ export function registerMerge(io, supabaseAdmin) {
       p.alive = false;
       p.danger = 1.0;
       // 최종 점수/단계도 반영
-      p.score = safeNumber(payload?.score, p.score);
+      p.score = paced("merge", payload?.score, room.startedAt, p.score);
       p.maxStage = Math.max(1, Math.min(11, safeNumber(payload?.maxStage, p.maxStage)));
       p.comboMax = Math.max(p.comboMax, safeNumber(payload?.comboMax, p.comboMax));
       p.elapsedMs = safeNumber(payload?.elapsedMs, p.elapsedMs);

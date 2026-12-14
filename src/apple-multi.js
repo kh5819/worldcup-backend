@@ -1,3 +1,4 @@
+import { AppleVerifier, applyMoves, claimOk, paced } from "./score-verify.js";
 import { createFlight } from "./create-flight.js";
 import { addPublicRooms } from "./public-rooms.js";
 // =========================
@@ -57,6 +58,14 @@ function clearGameTimer(room) {
   if (room?.boardTimer) { clearInterval(room.boardTimer); room.boardTimer = null; }
 }
 const payload_ok = (v) => !!v && typeof v === "object";
+// 화면이 보낸 점수: 증강 모드(와 옛 화면)만. 지난 시간에 비해 나올 수 없는 점수는 깎음
+function takeClaim(room, p, payload) {
+  p.score = Math.max(0, Math.min(scoreCap(room), paced(room.aug ? "appleAug" : "apple", payload?.score, room.startedAt, p.score)));
+  p.applesCleared = Math.max(0, Math.min(170, safeNumber(payload?.applesCleared, p.applesCleared)));
+  p.combo = Math.max(1, Math.min(50, safeNumber(payload?.combo, p.combo)));
+  p.maxCombo = Math.max(p.maxCombo, Math.min(50, safeNumber(payload?.maxCombo, p.maxCombo)));
+  if (room.aug) { const a = cleanAugs(payload?.augs); if (a) p.augs = a; }
+}
 function safeNumber(v, dflt = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : dflt;
@@ -419,6 +428,7 @@ export function registerAppleMulti(io, supabaseAdmin) {
         p.maxCombo = 1;
         p.removedMask = [];
         p.augs = [];
+        p.vf = null;
         p.status = "playing";
         p.finishedAt = 0;
         p.lastActionMs = Date.now();
@@ -453,6 +463,17 @@ export function registerAppleMulti(io, supabaseAdmin) {
 
     // ----- 점수 업데이트 (throttle) -----
     // payload: { score, applesCleared, combo, maxCombo }
+    // ----- 지운 칸 목록 → 서버가 점수 계산 (일반 모드) -----
+    socket.on("apple:mv", (payload, cb) => {
+      const roomId = appleUserRoom.get(me.id);
+      const room = roomId ? appleRooms.get(roomId) : null;
+      const p = room?.players.get(me.id);
+      if (!room || room.status !== "playing" || room.aug || !p || p.status !== "playing") return cb?.({});
+      applyMoves(p, payload, () => new AppleVerifier(room.seed), room.startedAt, me.id);
+      p.lastActionMs = Date.now();
+      cb?.({ n: p.vf?.n || 0 });
+    });
+
     socket.on("apple:scoreUpdate", (payload) => {
       const roomId = appleUserRoom.get(me.id);
       const room = roomId ? appleRooms.get(roomId) : null;
@@ -463,12 +484,7 @@ export function registerAppleMulti(io, supabaseAdmin) {
       if (now - p.lastProgressEmit < PROGRESS_THROTTLE_MS) return;
       p.lastProgressEmit = now;
 
-      p.score = Math.max(0, Math.min(scoreCap(room), safeNumber(payload?.score, p.score)));
-      if (room.aug) { const a = cleanAugs(payload?.augs); if (a) p.augs = a; }
-      p.applesCleared = Math.max(0, Math.min(170, safeNumber(payload?.applesCleared, p.applesCleared)));
-      p.combo = Math.max(1, Math.min(50, safeNumber(payload?.combo, p.combo)));
-      const newMaxCombo = Math.max(p.maxCombo, safeNumber(payload?.maxCombo, p.maxCombo));
-      p.maxCombo = Math.max(0, Math.min(50, newMaxCombo));
+      if (claimOk(room, p)) takeClaim(room, p, payload); // 일반 모드는 apple:mv 로 서버가 계산한 점수를 씀
       p.lastActionMs = now;
       if (isBig(room)) return;   // 대규모 방: 1초마다 순위표로 모아서 보냄
 
@@ -489,10 +505,8 @@ export function registerAppleMulti(io, supabaseAdmin) {
       if (!room || room.status !== "playing" || !room.finalTimer) return;
       const p = room.players.get(me.id);
       if (!p || p.status !== "playing" || p.socketId !== socket.id) return;
-      p.score = Math.max(0, Math.min(scoreCap(room), safeNumber(payload?.score, p.score)));
-      p.applesCleared = Math.max(0, Math.min(170, safeNumber(payload?.applesCleared, p.applesCleared)));
-      p.maxCombo = Math.max(p.maxCombo, Math.min(50, safeNumber(payload?.maxCombo, p.maxCombo)));
-      if (room.aug) { const a = cleanAugs(payload?.augs); if (a) p.augs = a; }
+      if (!room.aug) applyMoves(p, payload, () => new AppleVerifier(room.seed), room.startedAt, me.id);
+      if (claimOk(room, p)) takeClaim(room, p, payload);
       room.finalWait?.delete(me.id);
       if (room.finalWait && !room.finalWait.size) { clearTimeout(room.finalTimer); room.finalTimer = null; finishGame(io, room, room.finalReason || "TIME_UP"); }
     });
@@ -549,7 +563,7 @@ export function registerAppleMulti(io, supabaseAdmin) {
       if (!p) return cb?.({ ok: false, error: "NOT_IN_ROOM" });
       // 증강: 내 시간이 끝나 마지막 점수를 같이 보냄 (점수 간격 제한에 걸려 빠지지 않게)
       if (room.aug && payload_ok(_payload)) {
-        p.score = Math.max(p.score, Math.min(scoreCap(room), safeNumber(_payload.score, p.score)));
+        p.score = Math.max(p.score, Math.min(scoreCap(room), paced("appleAug", _payload.score, room.startedAt, p.score)));
         p.applesCleared = Math.max(p.applesCleared, Math.min(170, safeNumber(_payload.applesCleared, p.applesCleared)));
         p.maxCombo = Math.max(p.maxCombo, Math.min(50, safeNumber(_payload.maxCombo, p.maxCombo)));
         const a = cleanAugs(_payload.augs); if (a) p.augs = a;

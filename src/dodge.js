@@ -5,6 +5,7 @@
 // 이벤트 prefix: 'dodge:*', socket room name: `dodge:${roomId}`
 // =========================
 
+import { paced } from "./score-verify.js";
 const dgRooms = new Map();
 const dgInvites = new Map();
 const dgUserRoom = new Map();
@@ -170,7 +171,7 @@ function killTeam(io, room, t, info = {}) {
     const p = room.players.get(uid);
     if (!p || !p.alive) continue;
     p.alive = false; p.hp = 0;
-    if (info.score !== undefined) p.score = safeNumber(info.score, p.score);
+    if (info.score !== undefined) p.score = paced("dodge", info.score, room.startedAt, p.score);
     if (info.kills !== undefined) p.kills = safeNumber(info.kills, p.kills);
     if (info.elapsedMs !== undefined) p.elapsedMs = safeNumber(info.elapsedMs, p.elapsedMs);
     io.to(socketRoomName(room.id)).emit("dodge:peerUpdate", {
@@ -581,7 +582,7 @@ export function registerDodge(io, supabaseAdmin) {
       const now = Date.now();
       if (now - p.lastScoreEmit < PEER_UPDATE_THROTTLE_MS) return;
       p.lastScoreEmit = now;
-      p.score = safeNumber(payload?.score, p.score);
+      p.score = paced("dodge", payload?.score, room.startedAt, p.score);
       p.hp = Math.max(0, Math.min(p.maxHp, safeNumber(payload?.hp, p.hp)));
       p.kills = safeNumber(payload?.kills, p.kills);
       p.level = Math.max(1, safeNumber(payload?.level, p.level));
@@ -637,7 +638,7 @@ export function registerDodge(io, supabaseAdmin) {
         }
       }
       p.alive = false; p.hp = 0;
-      p.score = safeNumber(payload?.score, p.score);
+      p.score = paced("dodge", payload?.score, room.startedAt, p.score);
       p.kills = safeNumber(payload?.kills, p.kills);
       p.elapsedMs = safeNumber(payload?.elapsedMs, p.elapsedMs);
       io.to(socketRoomName(room.id)).emit("dodge:peerUpdate", {

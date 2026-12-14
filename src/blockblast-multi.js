@@ -6,6 +6,7 @@
 // 이벤트 prefix: 'blockblast:*'
 // =========================
 
+import { BlockVerifier, applyMoves, claimOk, paced } from "./score-verify.js";
 const bbRooms = new Map();
 const bbInvites = new Map();
 const bbUserRoom = new Map();
@@ -54,6 +55,15 @@ const BIG_OPTS = {
     maxCombo: p.maxCombo, connected: p.connected, status: p.status, eliminatedRank: p.eliminatedRank }),
   snapPayload: (uid, p) => ({ playerId: uid, boardMask: p.boardMask }),
 };
+// 화면이 보낸 점수: 증강 모드(와 옛 화면)만. 지난 시간에 비해 나올 수 없는 점수는 깎음
+function takeClaim(room, p, payload) {
+  p.score = Math.max(0, Math.min(999999, paced(room.aug ? "blockAug" : "block", payload?.score, room.startedAt, p.score)));
+  p.linesCleared = Math.max(0, Math.min(9999, safeNumber(payload?.linesCleared, p.linesCleared)));
+  p.blocksPlaced = Math.max(0, Math.min(9999, safeNumber(payload?.blocksPlaced, p.blocksPlaced)));
+  p.combo = Math.max(1, Math.min(50, safeNumber(payload?.combo, p.combo)));
+  p.maxCombo = Math.max(p.maxCombo, Math.min(50, safeNumber(payload?.maxCombo, p.maxCombo)));
+  if (room.aug) { const a = cleanAugs(payload?.augs); if (a) p.augs = a; }
+}
 function safeNumber(v, dflt = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : dflt;
@@ -417,6 +427,7 @@ export function registerBlockBlastMulti(io, supabaseAdmin) {
         p.score = 0; p.linesCleared = 0; p.blocksPlaced = 0;
         p.combo = 1; p.maxCombo = 1;
         p.boardMask = [];
+        p.vf = null;
         p.augs = [];
         p.status = "active";
         p.eliminatedAt = 0; p.eliminatedRank = 0;
@@ -450,6 +461,17 @@ export function registerBlockBlastMulti(io, supabaseAdmin) {
     });
 
     // 점수 / 진척 업데이트 (throttle)
+    // 놓은 블록 목록 → 서버가 점수 계산 (일반 모드)
+    socket.on("blockblast:mv", (payload, cb) => {
+      const roomId = bbUserRoom.get(me.id);
+      const room = roomId ? bbRooms.get(roomId) : null;
+      const p = room?.players.get(me.id);
+      if (!room || room.status !== "playing" || room.aug || !p || p.status !== "active") return cb?.({});
+      applyMoves(p, payload, () => new BlockVerifier(room.seed), room.startedAt, me.id);
+      p.lastActionMs = Date.now();
+      cb?.({ n: p.vf?.n || 0 });
+    });
+
     socket.on("blockblast:scoreUpdate", (payload) => {
       const roomId = bbUserRoom.get(me.id);
       const room = roomId ? bbRooms.get(roomId) : null;
@@ -460,12 +482,7 @@ export function registerBlockBlastMulti(io, supabaseAdmin) {
       if (now - p.lastProgressEmit < PROGRESS_THROTTLE_MS) return;
       p.lastProgressEmit = now;
 
-      p.score = Math.max(0, Math.min(999999, safeNumber(payload?.score, p.score)));
-      p.linesCleared = Math.max(0, Math.min(9999, safeNumber(payload?.linesCleared, p.linesCleared)));
-      p.blocksPlaced = Math.max(0, Math.min(9999, safeNumber(payload?.blocksPlaced, p.blocksPlaced)));
-      p.combo = Math.max(1, Math.min(50, safeNumber(payload?.combo, p.combo)));
-      p.maxCombo = Math.max(p.maxCombo, Math.min(50, safeNumber(payload?.maxCombo, p.maxCombo)));
-      if (room.aug) { const a = cleanAugs(payload?.augs); if (a) p.augs = a; }
+      if (claimOk(room, p)) takeClaim(room, p, payload); // 일반 모드는 blockblast:mv 로 서버가 계산한 점수를 씀
       p.lastActionMs = now;
       if (isBig(room)) return;   // 대규모 방: 1초마다 순위표로 모아서 보냄
 
@@ -487,11 +504,8 @@ export function registerBlockBlastMulti(io, supabaseAdmin) {
       if (!room || room.status !== "playing" || !room.finalTimer) return;
       const p = room.players.get(me.id);
       if (!p || p.status !== "active" || p.socketId !== socket.id) return;
-      p.score = Math.max(0, Math.min(999999, safeNumber(payload?.score, p.score)));
-      p.linesCleared = Math.max(0, Math.min(9999, safeNumber(payload?.linesCleared, p.linesCleared)));
-      p.blocksPlaced = Math.max(0, Math.min(9999, safeNumber(payload?.blocksPlaced, p.blocksPlaced)));
-      p.maxCombo = Math.max(p.maxCombo, Math.min(50, safeNumber(payload?.maxCombo, p.maxCombo)));
-      if (room.aug) { const a = cleanAugs(payload?.augs); if (a) p.augs = a; }
+      if (!room.aug) applyMoves(p, payload, () => new BlockVerifier(room.seed), room.startedAt, me.id);
+      if (claimOk(room, p)) takeClaim(room, p, payload);
       room.finalWait?.delete(me.id);
       if (room.finalWait && !room.finalWait.size) { clearTimeout(room.finalTimer); room.finalTimer = null; finishGame(io, room, room.finalReason || "TIME_UP"); }
     });
@@ -528,11 +542,8 @@ export function registerBlockBlastMulti(io, supabaseAdmin) {
       if (!p || p.status !== "active") return cb?.({ ok: false, error: "NOT_ACTIVE" });
 
       // 최종 점수 한 번 더 갱신
-      p.score = Math.max(0, Math.min(999999, safeNumber(payload?.score, p.score)));
-      p.linesCleared = Math.max(0, Math.min(9999, safeNumber(payload?.linesCleared, p.linesCleared)));
-      p.blocksPlaced = Math.max(0, Math.min(9999, safeNumber(payload?.blocksPlaced, p.blocksPlaced)));
-      p.maxCombo = Math.max(p.maxCombo, Math.min(50, safeNumber(payload?.maxCombo, p.maxCombo)));
-      if (room.aug) { const a = cleanAugs(payload?.augs); if (a) p.augs = a; }
+      if (!room.aug) applyMoves(p, payload, () => new BlockVerifier(room.seed), room.startedAt, me.id);
+      if (claimOk(room, p)) takeClaim(room, p, payload);
       p.status = "eliminated";
       p.eliminatedAt = Date.now();
       room.eliminatedCount += 1;
