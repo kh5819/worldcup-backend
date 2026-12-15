@@ -109,6 +109,8 @@ import { registerBomb } from "./bomb.js"; // DUO BOMB ARENA (2026-11-16)
 import { registerPublicRooms, addPublicList } from "./public-rooms.js";
 import { installLobbyBurstGuard } from "./lobby-burst-guard.js";
 import { registerRaisingPvp } from "./raising-pvp.js";
+import { registerMafia, mfChatCommand, mfExists } from "./mafia.js";   // 12-15 되살림 (11-11 삭제했던 플듀 마피아)
+import { registerDodogo } from "./dodogo.js";                          // 12-15 되살림 (11-01 삭제했던 도망도망 멀티)
 
 // ── 전역 크래시 가드 ──
 // 처리 안 된 예외/Promise 거부가 서버 프로세스 전체를 죽이는 것 방지.
@@ -11359,6 +11361,8 @@ addPublicList("duo", () => {
 installLobbyBurstGuard(io);
 // 플듀 키우기 친구 대전(1대1) — rpvp:* 이벤트, 서버는 시계·지시 중계만
 registerRaisingPvp(io, supabaseAdmin);
+registerMafia(io, supabaseAdmin);   // 플듀 마피아 — 시청자 마을 (DB 없음, 메모리 방) · 12-15 되살림
+registerDodogo(io, supabaseAdmin);  // 도망도망 멀티 — dodogo:* (서버 유령 AI) · 12-15 되살림
 // 플듀 미스터리 — mys:* 이벤트, 사건 진행·정답 판정 전부 서버
 registerMystery(io, supabaseAdmin);
 registerMysteryMulti(io, supabaseAdmin);
@@ -14140,6 +14144,7 @@ class ChatBridge {
 
     // ── 인생 방송국 스트리머 모드: !1 ~ !6 투표 (폰 투표와 같은 집계에 합침) ──
     if (this.mode === "lifebc") { this._processLifebcMsg(senderChannelId, nickname, content); return; }
+    if (this.mode === "mafia") { this._processMafiaMsg(senderChannelId, nickname, content); return; }
     // ── 빙고 시청자 참여: !a1 !b3 좌표로 '나도 해당' 칸 투표 (오목과 같은 좌표 방식) ──
     if (this.mode === "bingo") { this._processBingoMsg(senderChannelId, nickname, content); return; }
     // ── 오목 스트리머 모드: !a1 좌표 투표 (월드컵·퀴즈와 분리, 오목 방송 방에서만 켜짐) ──
@@ -14557,6 +14562,7 @@ class SoopChatBridge {
       const id = userId || nickname;
       if (this.dwHooks?.onChat) { try { this.dwHooks.onChat({ content: message, senderChannelId: id, profile: { nickname } }); } catch (_) {} return; }
       if (this.mode === "lifebc") this._processLifebcMsg(id, nickname, message);
+      else if (this.mode === "mafia") this._processMafiaMsg(id, nickname, message);
       else if (this.mode === "bingo") this._processBingoMsg(id, nickname, message);
       else if (this.mode === "omok") this._processOmokMsg(id, nickname, message, Date.now());
       else if (this.mode === "quiz") this._processQuizMsg(id, nickname, message, Date.now(), "viewer");
@@ -14766,6 +14772,19 @@ const LifebcVoteMixin = {
 };
 Object.assign(ChatBridge.prototype, LifebcVoteMixin);
 Object.assign(SoopChatBridge.prototype, LifebcVoteMixin);
+// ── 플듀 마피아: 채팅 !예측·!승리·!번호(배심원)·!사건·!이벤트·!봉인 → mafia.js (참가자 처형 투표와 분리) · 12-15 되살림 ──
+const MafiaChatMixin = {
+  setMafia(code, platform) { this.mode = "mafia"; this.mfCode = String(code).toUpperCase(); this.mfPlatform = platform || "chat"; this.mfSeen = 0; this.mfOk = 0; },
+  _processMafiaMsg(senderId, nickname, content) {
+    if (!/^\s*[!！]/.test(String(content || ""))) return;
+    this.mfSeen = (this.mfSeen || 0) + 1;
+    const id = senderId || `anon_${nickname || "익명"}`;
+    const r = mfChatCommand(this.mfCode, `c:${this.mfPlatform}:${id}`, String(nickname || "익명").slice(0, 16), content);
+    if (r?.ok && !r.dup) this.mfOk = (this.mfOk || 0) + 1;
+  },
+};
+Object.assign(ChatBridge.prototype, MafiaChatMixin);
+Object.assign(SoopChatBridge.prototype, MafiaChatMixin);
 // 인생 방송국 후원 방송 모드: 이미 연결된 채팅 다리에 후원 받기를 붙임 (대전쟁과 같은 후원 통로 dwHooks.onDonation 사용)
 //   onChat은 안 넣음 → 채팅 투표·카드는 원래 길 그대로. 다른 게임 모드엔 영향 없음 (이 방송이 후원 모드일 때만 호출)
 async function _lbcAttachDonation(bridge, bcId, plat) {
@@ -14922,6 +14941,7 @@ class TwitchChatBridge extends SoopChatBridge {
     if (!/^\s*[!！]/.test(text)) return; // 느낌표 채팅만 (SOOP 과 같은 기준)
     if (this.dwHooks?.onChat) { try { this.dwHooks.onChat({ content: text, senderChannelId: userId, profile: { nickname } }); } catch (_) {} return; }
     if (this.mode === "lifebc") this._processLifebcMsg(userId, nickname, text);
+    else if (this.mode === "mafia") this._processMafiaMsg(userId, nickname, text);
     else if (this.mode === "bingo") this._processBingoMsg(userId, nickname, text);
     else if (this.mode === "omok") this._processOmokMsg(userId, nickname, text, Date.now());
     else if (this.mode === "quiz") this._processQuizMsg(userId, nickname, text, Date.now(), "viewer");
@@ -15613,6 +15633,23 @@ app.post("/chat-audience/lifebc-link", optionalAuth, async (req, res) => {
     console.error("[CHAT_AUD] /lifebc-link 예외:", err);
     return res.status(500).json({ ok: false, error: "INTERNAL_ERROR" });
   }
+});
+// --- 플듀 마피아 스트리머 모드: 채팅을 마피아 방에 묶기 (12-15 되살림) ---
+app.post("/chat-audience/mafia-link", optionalAuth, async (req, res) => {
+  try {
+    const { roomCode, code } = req.body || {};
+    const bridge = chatBridges.get(roomCode);
+    if (!bridge) return res.status(404).json({ ok: false, error: "NO_BRIDGE" });
+    if (!mfExists(code)) return res.status(404).json({ ok: false, error: "ROOM_NOT_FOUND" });
+    const plat = ["chzzk", "soop", "cime", "twitch"].includes(req.body.platform) ? req.body.platform : "chat";
+    bridge.setMafia(String(code).slice(0, 8), plat);
+    return res.json({ ok: true, bridgeStatus: bridge.status });
+  } catch (err) { console.error("[CHAT_AUD] /mafia-link 예외:", err); return res.status(500).json({ ok: false, error: "INTERNAL_ERROR" }); }
+});
+app.get("/chat-audience/mafia-stat", (req, res) => {
+  const bridge = chatBridges.get(req.query.room);
+  if (!bridge) return res.json({ ok: true, status: "no_bridge" });
+  return res.json({ ok: true, status: bridge.status, errorCode: bridge.errorCode || null, linked: bridge.mode === "mafia", seen: bridge.mfSeen || 0, counted: bridge.mfOk || 0, chatMsgs: bridge.totalMessagesProcessed || 0 });
 });
 app.get("/chat-audience/lifebc-stat", (req, res) => {
   const bridge = chatBridges.get(req.query.room);

@@ -1,6 +1,6 @@
 // 게임천국 성장 시스템 계산 (2026-12-14) — 서버(worldcup-backend/src/gz-core.js)와 화면(js/common/gz-core.js)이 똑같은 파일을 씀. 한쪽만 고치지 말 것
 // 보상은 꾸미기(칭호·테두리)뿐. 점수·능력·확률에는 아무 영향 없음. 이긴 사람에게 더 주지 않음
-export const GAMES = ["iq", "iq2", "clinic", "clinic2", "know", "lingo", "sense", "feel", "nunchi", "bungeo", "zombie", "fear", "fortune", "chatrace", "chatmon", "island", "chatstock", "duowars", "2048", "brick", "sky", "fish", "jelly", "slot", "survival", "rift", "trap", "gun", "baseball", "flick", "territory", "blockroyale", "dodge", "merge", "blockblast", "apple", "golf", "bomb", "wordchain", "omok", "othello", "chess", "yut", "yacht", "onecard", "cardgame", "suspect", "draw", "oxgame", "raising", "farm", "lifegame"];
+export const GAMES = ["iq", "iq2", "clinic", "clinic2", "know", "lingo", "sense", "feel", "nunchi", "bungeo", "zombie", "fear", "fortune", "chatrace", "chatmon", "island", "chatstock", "duowars", "2048", "brick", "sky", "fish", "jelly", "slot", "survival", "rift", "trap", "gun", "baseball", "flick", "territory", "blockroyale", "dodge", "merge", "blockblast", "apple", "golf", "bomb", "wordchain", "omok", "othello", "chess", "yut", "yacht", "onecard", "cardgame", "suspect", "draw", "oxgame", "raising", "farm", "lifegame", "lifebc", "mafia", "dodogo"];
 /** 주소 → 게임 이름 (멀티·방송용 화면도 같은 게임으로) */
 export function gameOf(path) { const g = String(path || "").replace(/^\//, "").replace(/\.html$/, "").replace(/-(multi|streamer)$/, ""); return GAMES.includes(g) ? g : null; }
 /** 판 끝이 없는 게임은 5분을 한 판으로 침 */
@@ -35,7 +35,7 @@ export function addRound(me, d0, day, game, sec, { friend = false, weekBefore = 
   let x = Math.min(60, 20 + 5 * Math.floor(s / 60)); if (!dayPlays(d)) x += 50; if (isNew) x += 100;
   x = Math.max(0, Math.min(x, DAY_MAX - d.xp)); d.xp += x; got.push({ k: "round", x });
   const s0 = stampOf(plays[game] || 0); plays[game] = (plays[game] || 0) + 1; d.g[game] = (d.g[game] || 0) + 1; d.sec += s; if (friend) d.f++;
-  if (isNew || had >= GAMES.length) d.nw++; // 52개를 다 해 본 사람은 아무 게임이나 인정
+  if (isNew || had >= GAMES.length) d.nw++; // 전부(55개, 12-15 인생 방송국·마피아·도망도망 되살림) 해 본 사람은 아무 게임이나 인정
   for (const id of todays(day)) if (!d.m[id] && progress(id, d) >= MISSIONS[id].n) { d.m[id] = 1; x += MISSION_XP; got.push({ k: "mission", id, x: MISSION_XP }); }
   if (!weekDone && weekBefore + dayPlays(d) >= WEEK.n) { d.w = 1; x += WEEK_XP; got.push({ k: "week", x: WEEK_XP }); }
   const a = levelOf(me.xp).lv, xp = me.xp + x, b = levelOf(xp).lv, st = stampOf(plays[game]);
